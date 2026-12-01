@@ -14,6 +14,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   hours_sunday: 'Closed',
   low_stock_threshold: 10,
   accepting_orders: true,
+  vat_rate_percent: 12.00,
+  senior_discount_percent: 20.00,
 });
 
 const TEXT_FIELDS = {
@@ -23,6 +25,8 @@ const TEXT_FIELDS = {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const LOW_STOCK_MIN = 0;
 export const LOW_STOCK_MAX = 1000;
+export const PERCENT_MIN = 0;
+export const PERCENT_MAX = 100;
 
 // Returns { updates } with only the provided, valid fields, or { error }.
 export function cleanSettings(input) {
@@ -49,6 +53,22 @@ export function cleanSettings(input) {
       return { error: `Low-stock alert must be a whole number from ${LOW_STOCK_MIN} to ${LOW_STOCK_MAX}.` };
     }
     updates.low_stock_threshold = n;
+  }
+
+  if (input.vat_rate_percent !== undefined) {
+    const n = Number(input.vat_rate_percent);
+    if (!Number.isFinite(n) || n < PERCENT_MIN || n > PERCENT_MAX) {
+      return { error: `VAT rate must be a number from ${PERCENT_MIN} to ${PERCENT_MAX}.` };
+    }
+    updates.vat_rate_percent = Math.round(n * 100) / 100;
+  }
+
+  if (input.senior_discount_percent !== undefined) {
+    const n = Number(input.senior_discount_percent);
+    if (!Number.isFinite(n) || n < PERCENT_MIN || n > PERCENT_MAX) {
+      return { error: `Senior/PWD discount must be a number from ${PERCENT_MIN} to ${PERCENT_MAX}.` };
+    }
+    updates.senior_discount_percent = Math.round(n * 100) / 100;
   }
 
   if (input.accepting_orders !== undefined) {

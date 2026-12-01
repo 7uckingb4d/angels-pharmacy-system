@@ -5,6 +5,15 @@ async function start() {
     _currentUser = await Auth.requireAuth();
     if (!_currentUser) return; // requireAuth() redirects if no session
 
+    /* Staff accounts (admin/pharmacist/counter) should never land on the
+       customer homepage — they have their own panel. requireAuth() only
+       checked for a valid session, not role, so a staff account could
+       browse this page like a regular customer. Send them to admin.html. */
+    if (Auth.isStaff(_currentUser.role)) {
+        window.location.replace('admin.html');
+        return;
+    }
+
     const userProfile = _currentUser;
 
     /* Populate user greeting */
@@ -30,15 +39,11 @@ if (logoImg) {
     logoImg.onerror = () => { logoImg.style.display = 'none'; };
 }
 
-const toggle = document.querySelector('.nav-toggle');
-const menu = document.getElementById('nav-menu');
-if (toggle && menu) {
-    toggle.addEventListener('click', () => {
-        const open = !menu.hidden;
-        menu.hidden = open;
-        toggle.setAttribute('aria-expanded', String(!open));
-    });
-}
+/* Hamburger menu toggle is handled by backend.js's initNav() (loaded on this
+   page). A second click handler was previously attached here too, which
+   fought with initNav()'s own toggle on every click and made the menu
+   appear broken (opens then immediately closes). Removed to avoid the
+   double-binding — initNav() is now the single source of truth. */
 
 function esc(s) {
     return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');

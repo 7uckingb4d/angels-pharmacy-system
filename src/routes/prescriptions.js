@@ -1,9 +1,10 @@
 // POST /api/prescriptions  GET /api/prescriptions  GET /pending (staff)
-// GET /:id/file (pharmacist/admin)  PATCH /:id (pharmacist/admin — verify or decline)
+// GET /:id/file (owner or pharmacist/admin)  PATCH /:id (pharmacist/admin — verify or decline)
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { supabaseAdmin } from '../config/supabase.js';
 import { requireAuth, requirePharmacy } from '../middleware/auth-middleware.js';
+import { normalizeRole, PHARMACY_ROLES } from '../lib/roles.js';
 import { prescriptionUpload, RX_TYPES } from '../middleware/upload.js';
 import { isUuid } from '../lib/helpers.js';
 import { audit } from '../lib/audit.js';
@@ -59,15 +60,25 @@ router.get('/pending', requirePharmacy, async (_req, res) => {
   return res.json(data);
 });
 
-router.get('/:id/file', requirePharmacy, async (req, res) => {
+// Pharmacist/admin can open any prescription file; a customer can only open
+// their own (needed for the account page's "View" on their own prescription
+// history — previously this endpoint was pharmacy-only, so a customer had
+// no way to view their own uploaded file at all).
+router.get('/:id/file', requireAuth, async (req, res) => {
   if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Prescription not found.' });
   const { data: rx } = await supabaseAdmin.from('Prescription')
-    .select('prescription_file').eq('prescription_id', req.params.id).maybeSingle();
+    .select('prescription_file, customer_id').eq('prescription_id', req.params.id).maybeSingle();
   if (!rx) return res.status(404).json({ error: 'Prescription not found.' });
+
+  const isOwner = rx.customer_id === req.user.id;
+  const isStaffReviewer = PHARMACY_ROLES.includes(normalizeRole(req.profile.role));
+  if (!isOwner && !isStaffReviewer) return res.status(403).json({ error: 'You do not have access to this prescription.' });
 
   const { data, error } = await supabaseAdmin.storage.from(BUCKET).createSignedUrl(rx.prescription_file, 600);
   if (error) return res.status(500).json({ error: 'Unable to open the file.' });
-  return res.json({ url: data.signedUrl });
+  return res.json({
+    url: data.signedUrl,
+  });
 });
 
 router.patch('/:id', requirePharmacy, async (req, res) => {

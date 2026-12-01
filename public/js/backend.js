@@ -14,6 +14,49 @@ const state = {
     refills: [],
 };
 
+/* ── CART PERSISTENCE ─────────────────────────────────────────
+   The cart used to live only in this in-memory `state.cart` array,
+   so it reset to empty every time the shopper navigated to a new
+   page (catalog → medicine detail → homepage, etc. are full page
+   loads, each with a fresh JS context). Persisting it in
+   sessionStorage lets the cart follow the shopper across pages and
+   survive a reload, while still clearing when the browser tab closes. */
+const CART_STORAGE_KEY = "ap_cart";
+
+function loadCart() {
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(CART_STORAGE_KEY) || "[]");
+        if (Array.isArray(saved)) state.cart = saved;
+    } catch { /* ignore corrupt storage */ }
+}
+
+function saveCart() {
+    try { sessionStorage.setItem(CART_STORAGE_KEY, JSON.stringify(state.cart)); } catch { /* storage full/unavailable */ }
+}
+
+/* catalog.js and medicine.js stash the item a logged-out shopper tried to
+   add under "ap_pending_cart" and send them to log in, but nothing ever
+   read it back afterwards — the item was silently lost even though the
+   shopper returns to the same page post-login. Add it now that a session
+   exists. */
+function consumePendingCart() {
+    try {
+        const raw = sessionStorage.getItem("ap_pending_cart");
+        if (!raw) return;
+        sessionStorage.removeItem("ap_pending_cart");
+        if (!window.Auth || !Auth.getSession()) return;
+        const pending = JSON.parse(raw);
+        if (!pending || !pending.id) return;
+        addToCart({
+            id: pending.id,
+            name: pending.name,
+            price: parseFloat(pending.price),
+            requiresRx: !!pending.requiresRx,
+            stock: null,
+        });
+    } catch { /* ignore corrupt storage */ }
+}
+
 /* ── BOOT ─────────────────────────────────────────────────── */
 document.addEventListener("DOMContentLoaded", () => {
     const yearEl = document.getElementById("year");
@@ -22,6 +65,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (document.getElementById("refills")) renderRefills();
 
     if (document.getElementById("cart-count")) {
+        loadCart();
+        consumePendingCart();
         createCartDrawer();
         updateCartUI();
         const cartBtn = document.getElementById("cart-btn");
@@ -163,6 +208,7 @@ function addToCart(product) {
     } else {
         state.cart.push({ ...product, qty: 1 });
     }
+    saveCart();
     updateCartUI();
     showToast("\u2713 " + product.name + " added to cart \u2014 in-store pick-up only.");
     const btn = document.getElementById("cart-btn");
@@ -220,6 +266,18 @@ function createCartDrawer() {
         "&#x2715;" +
         "</button>";
 
+    // Drag-and-drop removal zone — shown only while an item is being
+    // dragged, so dropping a cart item here removes it (an alternative to
+    // the ✕ button for anyone who prefers to drag items out).
+    const dropZone = document.createElement("div");
+    dropZone.id = "cart-drop-zone";
+    dropZone.textContent = "Drop here to remove";
+    dropZone.style.cssText =
+        "display:none;align-items:center;justify-content:center;gap:8px;" +
+        "margin:0 20px;padding:14px;border:2px dashed var(--red-mid);border-radius:12px;" +
+        "background:var(--red-light);color:var(--red);font-weight:700;font-size:13px;" +
+        "flex-shrink:0;transition:background 0.15s,border-color 0.15s;";
+
     // Scrollable items area
     const itemsEl = document.createElement("div");
     itemsEl.id = "cart-items";
@@ -261,6 +319,7 @@ function createCartDrawer() {
         "</div>";
 
     drawer.appendChild(header);
+    drawer.appendChild(dropZone);
     drawer.appendChild(itemsEl);
     drawer.appendChild(emptyEl);
     drawer.appendChild(footerEl);
@@ -270,6 +329,32 @@ function createCartDrawer() {
     document.getElementById("cart-close").addEventListener("click", closeCart);
     document.getElementById("place-order-btn").addEventListener("click", placeOrder);
     drawer.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCart(); });
+
+    dropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropZone.style.background = "var(--red)";
+        dropZone.style.color = "#fff";
+    });
+    dropZone.addEventListener("dragleave", () => {
+        dropZone.style.background = "var(--red-light)";
+        dropZone.style.color = "var(--red)";
+    });
+    dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.style.background = "var(--red-light)";
+        dropZone.style.color = "var(--red)";
+        const id = e.dataTransfer.getData("text/plain");
+        if (!id) return;
+        const idx = state.cart.findIndex((x) => String(x.id) === id);
+        if (idx !== -1) {
+            const removed = state.cart[idx];
+            state.cart.splice(idx, 1);
+            saveCart();
+            updateCartUI();
+            renderCartDrawer();
+            showToast(escapeHtml(removed.name) + " removed from cart.");
+        }
+    });
 }
 
 function openCart() {
@@ -335,9 +420,10 @@ function renderCartDrawer() {
         const imgSrc = p.img || "https://placehold.co/64x52/fde8eb/c0152a?text=Rx";
 
         const el = document.createElement("div");
+        el.draggable = true;
         el.style.cssText =
             "display:flex;gap:12px;align-items:flex-start;" +
-            "padding:12px 0;border-bottom:1px solid var(--border);";
+            "padding:12px 0;border-bottom:1px solid var(--border);cursor:grab;transition:opacity 0.15s;";
         el.innerHTML =
             "<img src=\"" + imgSrc + "\" alt=\"" + escapeHtml(p.name) + "\" " +
             "style=\"width:64px;height:52px;object-fit:cover;border-radius:9px;" +
@@ -374,6 +460,7 @@ function renderCartDrawer() {
             } else {
                 state.cart.splice(state.cart.indexOf(item), 1);
             }
+            saveCart();
             updateCartUI();
             renderCartDrawer();
         });
@@ -386,15 +473,32 @@ function renderCartDrawer() {
                 if (window.APStock) APStock.alert(item.name, "Only " + item.stock + " of " + item.name + " left in stock.");
                 return;
             }
-            item.qty++; updateCartUI(); renderCartDrawer();
+            item.qty++; saveCart(); updateCartUI(); renderCartDrawer();
         });
 
         // remove entirely
         el.querySelector("[data-remove]").addEventListener("click", () => {
             const idx = state.cart.findIndex((x) => x.id === p.id);
             if (idx !== -1) state.cart.splice(idx, 1);
+            saveCart();
             updateCartUI();
             renderCartDrawer();
+        });
+
+        // Drag to remove — mirrors the ✕ button above. dragstart puts the
+        // item id on the drag payload and reveals the drop zone; dragend
+        // always hides it again, whether or not the drop landed.
+        el.addEventListener("dragstart", (e) => {
+            e.dataTransfer.setData("text/plain", String(p.id));
+            e.dataTransfer.effectAllowed = "move";
+            el.style.opacity = "0.4";
+            const zone = document.getElementById("cart-drop-zone");
+            if (zone) zone.style.display = "flex";
+        });
+        el.addEventListener("dragend", () => {
+            el.style.opacity = "1";
+            const zone = document.getElementById("cart-drop-zone");
+            if (zone) zone.style.display = "none";
         });
 
         itemsEl.appendChild(el);
@@ -442,6 +546,7 @@ async function placeOrder() {
         if (!res.ok) throw new Error(data.error || 'Order failed.');
 
         state.cart = [];
+        saveCart();
         updateCartUI();
         closeCart();
         showToast("Order " + (data.order_label || "") + " placed for in-store pick-up (no delivery). We'll tell you when it's ready.", 5500);

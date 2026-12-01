@@ -1,6 +1,6 @@
 // POST /api/orders  GET /api/orders  GET /api/orders/admin/all (staff)
 // GET /api/orders/:id  PATCH /api/orders/:id/status (staff: admin, pharmacist, counter)
-// POST /api/orders/:id/payment (staff) — counter payment: cash with change, or GCash (FT-10 / FT-11)
+// POST /api/orders/:id/payment (staff) — counter payment: cash with change (FT-10 / FT-11). GCash removed.
 // Every order is in-store pick-up only (no delivery).
 import { Router } from 'express';
 import { supabaseAdmin } from '../config/supabase.js';
@@ -22,8 +22,9 @@ async function selectWithFallback(build, fullSelect, basicSelect) {
 const PAYMENT_FIELDS = 'Payment(payment_id, status, method, amount, amount_tendered, change_due, paid_at, reference_number)';
 const paidInfo = (order) => {
   const paid = (order.Payment || []).find(p => p.status === 'paid') || null;
+  const refunded = (order.Payment || []).find(p => p.status === 'refunded') || null;
   const { Payment, ...rest } = order;
-  return { ...rest, order_label: orderLabel(order), payment: paid, is_paid: Boolean(paid) };
+  return { ...rest, order_label: orderLabel(order), payment: paid || refunded, is_paid: Boolean(paid), is_refunded: Boolean(refunded) };
 };
 
 const router = Router();
@@ -42,12 +43,20 @@ const withImage = (order) => ({
 // Customers order for themselves. Admin/counter (POS, FT-12) may pass customer_id to order for a
 // registered customer; leaving it out records a walk-in sale under the staff account.
 router.post('/', requireAuth, async (req, res) => {
-  const { items, prescription_id, notes, customer_id, fulfillment } = req.body ?? {};
+  const { items, prescription_id, notes, customer_id, fulfillment, senior_discount } = req.body ?? {};
   if (orderingBlocked(await getSettings(), req.profile.role)) {
     return res.status(503).json({ error: 'Online orders are paused right now. Please visit or call the pharmacy.' });
   }
   if (fulfillment !== undefined && fulfillment !== 'pickup') {
     return res.status(400).json({ error: 'Delivery is not available. All orders are for in-store pick-up only.' });
+  }
+  // The senior citizen / PWD discount requires face-to-face ID verification
+  // (walk-in only), so only POS staff (admin/counter) ringing up a sale at
+  // the counter may claim it — never a customer ordering online for
+  // themselves.
+  const seniorDiscount = senior_discount === true;
+  if (seniorDiscount && !POS_ROLES.includes(req.profile.role)) {
+    return res.status(403).json({ error: 'The senior/PWD discount can only be applied by counter or admin staff after verifying ID in person.' });
   }
 
   if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
@@ -94,6 +103,7 @@ router.post('/', requireAuth, async (req, res) => {
     p_notes: typeof notes === 'string' ? notes : null,
     p_prescription_id: rxId,
     p_skip_rx_check: ADMIN_ROLES.includes(req.profile.role),
+    p_senior_discount: seniorDiscount,
   });
   if (error) return sendRpcError(res, error);
 
@@ -103,7 +113,8 @@ router.post('/', requireAuth, async (req, res) => {
 
   await audit(req, 'order.placed', {
     target_type: 'order', target_id: data.order_id,
-    details: { order: label, total: data.total_amount, items: lines.length, pos: isPosOrder || STAFF_ROLES.includes(req.profile.role), customer_id: ownerId },
+    details: { order: label, total: data.total_amount, items: lines.length, pos: isPosOrder || STAFF_ROLES.includes(req.profile.role), customer_id: ownerId,
+      senior_discount: seniorDiscount || undefined, discount_amount: seniorDiscount ? data.discount_amount : undefined },
   });
 
   return res.status(201).json({
@@ -119,7 +130,7 @@ router.get('/admin/all', requireStaff, async (req, res) => {
 
   const basic = `order_id, status, total_amount, placed_at, notes,
              profiles:Profiles(full_name, phone), OrderItem(quantity, Product(name))`;
-  const full = `order_id, order_number, fulfillment, status, total_amount, placed_at, notes,
+  const full = `order_id, order_number, fulfillment, status, total_amount, subtotal_amount, is_senior_discount, discount_amount, placed_at, notes,
              profiles:Profiles(full_name, phone), OrderItem(quantity, Product(name)), ${PAYMENT_FIELDS}`;
   const { data, error } = await selectWithFallback((select) => {
     let query = supabaseAdmin.from('Order').select(select).order('placed_at', { ascending: false }).limit(300);
@@ -134,7 +145,7 @@ router.get('/admin/all', requireStaff, async (req, res) => {
 /* ── MY ORDERS ───────────────────────────────────────────────────── */
 router.get('/', requireAuth, async (req, res) => {
   const basic = `order_id, status, total_amount, placed_at, ready_at, completed_at, notes, OrderItem(${ITEM_FIELDS})`;
-  const full = `order_id, order_number, fulfillment, status, total_amount, placed_at, ready_at, completed_at, notes, OrderItem(${ITEM_FIELDS}), ${PAYMENT_FIELDS}`;
+  const full = `order_id, order_number, fulfillment, status, total_amount, subtotal_amount, is_senior_discount, discount_amount, vat_rate_applied, senior_discount_percent_applied, placed_at, ready_at, completed_at, notes, OrderItem(${ITEM_FIELDS}), ${PAYMENT_FIELDS}`;
   const { data, error } = await selectWithFallback((select) => supabaseAdmin
     .from('Order').select(select).eq('customer_id', req.user.id).order('placed_at', { ascending: false }), full, basic);
   if (error) { console.error(error); return res.status(500).json({ error: 'Unable to load your orders.' }); }
@@ -203,7 +214,7 @@ router.post('/:id/payment', requireStaff, async (req, res) => {
     p_staff_id: req.user.id,
   });
   if (error) {
-    if (error.code === '23505') return res.status(409).json({ error: 'This payment (or GCash reference) was already recorded.' });
+    if (error.code === '23505') return res.status(409).json({ error: 'This payment was already recorded.' });
     return sendRpcError(res, error);
   }
 
@@ -212,6 +223,27 @@ router.post('/:id/payment', requireStaff, async (req, res) => {
     details: { order: orderLabel(order), method: data.method, total: Number(data.total), tendered: Number(data.amount_tendered), change: Number(data.change_due) },
   });
   return res.status(201).json({ message: 'Payment recorded.', ...data, order_label: orderLabel(order) });
+});
+
+/* ── REFUND (staff) ──
+   Paid orders previously could only be "Cancel"led, which cancelled the
+   order but left the Payment row at status='paid' forever — no refund
+   trail. A paid order's action is now "Refund" instead: marks the payment
+   refunded, restores stock, and moves the order to cancelled. */
+router.post('/:id/refund', requireStaff, async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Order not found.' });
+
+  const { data, error } = await supabaseAdmin.rpc('refund_payment', {
+    p_order_id: req.params.id,
+    p_staff_id: req.user.id,
+  });
+  if (error) return sendRpcError(res, error);
+
+  await audit(req, 'order.refunded', {
+    target_type: 'order', target_id: req.params.id,
+    details: { order: orderLabel({ order_id: req.params.id, order_number: data.order_number }), amount: Number(data.refunded_amount) },
+  });
+  return res.json({ message: 'Payment refunded.', ...data });
 });
 
 export default router;

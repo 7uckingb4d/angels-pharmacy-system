@@ -4,6 +4,27 @@ let _adminUser = null;
 let _role = 'customer';
 let _medicines = [];
 let posCart = [];
+let _rates = { vat_rate_percent: 12, senior_discount_percent: 20 };
+
+/* ── Receipt print gate ──
+   Staff could record a cash payment (and give change) whether or not the
+   receipt had ever been printed — both right after a POS sale (closing the
+   receipt and going straight to payment) and later from the Orders table,
+   whose own "Proceed to Payment" opened payment directly with no receipt
+   step at all. Tracks which orders have had their receipt printed at least
+   once this session; payment is now blocked until that happens. */
+const PRINTED_RECEIPTS_KEY = 'ap_admin_printed_receipts';
+function loadPrintedReceipts() {
+    try { return new Set(JSON.parse(sessionStorage.getItem(PRINTED_RECEIPTS_KEY) || '[]')); }
+    catch { return new Set(); }
+}
+let _printedReceipts = loadPrintedReceipts();
+function markReceiptPrinted(orderId) {
+    _printedReceipts.add(orderId);
+    try { sessionStorage.setItem(PRINTED_RECEIPTS_KEY, JSON.stringify([..._printedReceipts])); } catch { /* storage unavailable */ }
+}
+function receiptPrinted(orderId) { return _printedReceipts.has(orderId); }
+let _receiptOrderId = null;
 
 function setupProductImagePreview() {
     const input = document.getElementById('edit-image');
@@ -39,6 +60,34 @@ function setupProductImagePreview() {
 }
 
 setupProductImagePreview();
+
+/* ── Show/Hide password toggles ──
+   The admin "Change Password" and "Add User" temporary password fields had
+   no show/hide option at all (unlike the login/signup modal and the
+   customer profile page, which already have one). Same behavior as those. */
+function resyncPassToggle(btn) {
+    const input = document.getElementById(btn.dataset.target);
+    if (input) btn.textContent = input.type === 'password' ? 'Show' : 'Hide';
+}
+document.querySelectorAll('.show-pass-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+        const input = document.getElementById(btn.dataset.target);
+        if (!input) return;
+        const isHidden = input.type === 'password';
+        input.type = isHidden ? 'text' : 'password';
+        btn.textContent = isHidden ? 'Hide' : 'Show';
+    });
+});
+/* form.reset() silently reverts input.type back to "password" without
+   touching the toggle button, so a button left on "Hide" would go out of
+   sync with the field — looking like the toggle "disappeared" or broke.
+   Resync on every reset. */
+document.getElementById('password-form')?.addEventListener('reset', () => {
+    setTimeout(() => document.querySelectorAll('#password-form .show-pass-btn').forEach(resyncPassToggle), 0);
+});
+document.getElementById('user-form')?.addEventListener('reset', () => {
+    setTimeout(() => document.querySelectorAll('#user-form .show-pass-btn').forEach(resyncPassToggle), 0);
+});
 
 /* ── Boot ── */
 // admin      → everything
@@ -95,11 +144,13 @@ async function start() {
     document.getElementById('acc-name').value = _adminUser.full_name || '';
     document.getElementById('acc-phone').value = _adminUser.phone || '';
     loadSettings();
+    loadRates();
 
     await loadDashboard();
     if (isPharmacy) { loadCategories(); loadProducts(); loadPrescriptions(); loadInventory(); }
     else if (canSee('pos')) loadProducts(); // counter: products for the POS
     if (canSee('pos')) searchPosCustomers('');
+    if (canSee('pos')) updateWalkinVerifyUI();
     if (isAdmin) loadUsers();
     loadOrders();
 }
@@ -199,7 +250,8 @@ const ROLE_OPTIONS = ['customer', 'counter', 'pharmacist', 'admin'];
 
 async function changeUserRole(userId, role, selectEl) {
     const label = Auth.roleLabel(role);
-    if (!confirm(`Change this user's role to "${label}"?`)) {
+    const ok = await askConfirm({ title: 'Change role?', message: `Change this user's role to "${label}"?`, confirmLabel: 'Change Role' });
+    if (!ok) {
         if (selectEl) selectEl.value = selectEl.dataset.current;
         return;
     }
@@ -252,10 +304,32 @@ async function loadProducts() {
 async function deactivateProduct(id) {
     if (!isAdminUser()) { showAdminOnly('Only an admin can remove medicines from the catalog.'); return; }
     const name = _medicines.find(m => m.medicine_id === id)?.name || 'this product';
-    if (!confirm(`Deactivate "${name}"? It will no longer appear in the catalogue.`)) return;
+    const ok = await askConfirm({ title: 'Deactivate product?', message: `Deactivate "${name}"? It will no longer appear in the catalogue.`, confirmLabel: 'Deactivate' });
+    if (!ok) return;
     const res = await Auth.fetch(`/medicines/${id}`, { method: 'DELETE' });
     if (res.ok) { showToast('Product deactivated.'); loadProducts(); loadInventory(); }
     else { const d = await res.json(); showToast('' + d.error); }
+}
+
+/* Paid orders used to only offer "Cancel", which cancelled the order but
+   left the payment stuck at status='paid' forever — no refund trail at
+   all. A paid order now shows "Refund" instead, which marks the payment
+   refunded, restores stock, and cancels the order. */
+async function refundOrder(id) {
+    const order = _orders.find(o => o.order_id === id);
+    const label = order?.order_label || order?.order_id?.slice(0, 8) || '';
+    const amount = order ? peso(order.total_amount) : '';
+    const ok = await askConfirm({ title: 'Refund order?', message: `Refund order ${label} (${amount})? The payment will be marked refunded and the order cancelled. This cannot be undone.`, confirmLabel: 'Refund' });
+    if (!ok) return;
+    try {
+        const res = await Auth.fetch(`/orders/${id}/refund`, { method: 'POST' });
+        const data = await Auth.readJson(res);
+        if (!res.ok || data.__notJson) throw new Error(data.error || 'Unable to refund this order.');
+        showToast('Payment refunded.');
+        loadOrders(); loadDashboard(); loadProducts(); if (Auth.isPharmacy(_role)) loadInventory();
+    } catch (err) {
+        showToast(err.message || 'Unable to refund this order.', 5000);
+    }
 }
 
 /* ── PRESCRIPTIONS ── */
@@ -280,8 +354,7 @@ async function loadPrescriptions() {
         <td class="muted">${new Date(r.uploaded_at).toLocaleString('en-PH')}</td>
         <td>${statusPill(r.status)}</td>
         <td>
-          <button class="row-action" onclick="viewRxFile('${r.prescription_id}')">View</button>
-          <button class="row-action" onclick="readRxOcr('${r.prescription_id}', '${esc(r.file_name || '')}', this)">Read (OCR)</button>
+          <button class="row-action" onclick="viewRxFile('${r.prescription_id}', '${esc(r.file_name || '')}', this)">View</button>
           <button class="row-action" onclick="approveRx('${r.prescription_id}')">Approve</button>
           <button class="row-action danger" onclick="rejectRx('${r.prescription_id}')">Reject</button>
         </td>
@@ -293,15 +366,17 @@ async function loadPrescriptions() {
     }
 }
 
-async function viewRxFile(id) {
-    const res = await Auth.fetch(`/prescriptions/${id}/file`);
-    const data = await res.json();
-    if (res.ok) window.open(data.url, '_blank');
-    else showToast('Could not load file.');
+/* "View" used to just open the raw file in a new tab, with OCR text in a
+   separate "Read (OCR)" popup elsewhere. Merged into one popup below:
+   openRxViewer() shows the image with rotate/zoom controls and the OCR
+   reading underneath, in a single place. */
+async function viewRxFile(id, fileName, btn) {
+    return openRxViewer(id, fileName, btn);
 }
 
 async function approveRx(id) {
-    if (!confirm('Approve this prescription?')) return;
+    const ok = await askConfirm({ title: 'Approve prescription?', message: 'Approve this prescription?', confirmLabel: 'Approve' });
+    if (!ok) return;
     const res = await Auth.fetch(`/prescriptions/${id}`, {
         method: 'PATCH',
         body: JSON.stringify({ status: 'verified' }),
@@ -311,7 +386,7 @@ async function approveRx(id) {
 }
 
 async function rejectRx(id) {
-    const reason = prompt('Reason for rejection:');
+    const reason = await askConfirm({ title: 'Reject prescription?', message: 'This prescription will be declined and the customer notified.', confirmLabel: 'Reject', requireReason: true, reasonLabel: 'Reason for rejection' });
     if (!reason) return;
     const res = await Auth.fetch(`/prescriptions/${id}`, {
         method: 'PATCH',
@@ -347,13 +422,19 @@ async function loadOrders() {
         <td>${statusPill(o.status)}</td>
         <td>${o.is_paid
             ? `<span class="status-pill completed">Paid</span><div class="muted" style="font-size:11px;margin-top:3px;">${esc(methodLabel(o.payment?.method))}${o.payment?.change_due > 0 ? ` · change ₱${parseFloat(o.payment.change_due).toFixed(2)}` : ''}</div>`
+            : o.is_refunded ? `<span class="status-pill cancelled">Refunded</span><div class="muted" style="font-size:11px;margin-top:3px;">₱${parseFloat(o.payment?.amount || 0).toFixed(2)}</div>`
             : o.status === 'cancelled' ? '<span class="muted">—</span>' : '<span class="status-pill pending">Unpaid</span>'}</td>
         <td>
-          ${!o.is_paid && o.status !== 'cancelled' ? `<button class="row-action pay-action" onclick="openPayment('${o.order_id}')">Proceed to Payment</button>` : ''}
+          ${!o.is_paid && o.status !== 'cancelled' ?
+            `<button class="row-action" onclick="viewOrderReceipt('${o.order_id}')">Print Receipt</button>
+             <button class="row-action pay-action" onclick="tryOpenPayment('${o.order_id}')">Proceed to Payment</button>` : ''}
           ${o.status === 'pending' ? `<button class="row-action" onclick="updateOrderStatus('${o.order_id}','confirmed')">Confirm</button>` : ''}
           ${o.status === 'confirmed' ? `<button class="row-action" onclick="updateOrderStatus('${o.order_id}','ready')">Mark Ready</button>` : ''}
           ${o.status === 'ready' ? `<button class="row-action" onclick="updateOrderStatus('${o.order_id}','completed')">Complete</button>` : ''}
-          ${['pending', 'confirmed'].includes(o.status) ? `<button class="row-action danger" onclick="updateOrderStatus('${o.order_id}','cancelled')">Cancel</button>` : ''}
+          ${['pending', 'confirmed'].includes(o.status) ?
+            (o.is_paid
+              ? `<button class="row-action danger" onclick="refundOrder('${o.order_id}')">Refund</button>`
+              : `<button class="row-action danger" onclick="updateOrderStatus('${o.order_id}','cancelled')">Cancel</button>`) : ''}
         </td>
       </tr>
     `).join('');
@@ -364,6 +445,22 @@ async function loadOrders() {
 }
 
 async function updateOrderStatus(id, status) {
+    // Cancelling an order is destructive (restores stock, can't be undone from
+    // here) and previously had no confirmation at all — unlike every other
+    // destructive action in this panel. Confirm it the same way as the rest.
+    if (status === 'cancelled') {
+        const ok = await askConfirm({ title: 'Cancel order?', message: 'Cancel this order? This cannot be undone.', confirmLabel: 'Cancel Order' });
+        if (!ok) return;
+    }
+    // Confirming an order used to go straight through on click — easy to
+    // confirm the wrong order by mistake in a busy queue. Ask first, same
+    // as every other order action.
+    if (status === 'confirmed') {
+        const order = _orders.find(o => o.order_id === id);
+        const label = order?.order_label || order?.order_id?.slice(0, 8) || '';
+        const ok = await askConfirm({ title: 'Confirm order?', message: `Confirm order ${label}? The pharmacy will start preparing it for pick-up.`, confirmLabel: 'Confirm Order' });
+        if (!ok) return;
+    }
     const res = await Auth.fetch(`/orders/${id}/status`, {
         method: 'PATCH',
         body: JSON.stringify({ status }),
@@ -422,21 +519,59 @@ function addToPosCart(id, name, price, requiresRx) {
     renderPosCart();
 }
 
+/* ── VAT / Senior discount rates (read from Admin → Settings) ── */
+async function loadRates() {
+    try {
+        const res = await fetch('/api/settings', { cache: 'no-store' });
+        const data = await res.json();
+        if (data && typeof data === 'object') {
+            if (data.vat_rate_percent !== undefined) _rates.vat_rate_percent = Number(data.vat_rate_percent);
+            if (data.senior_discount_percent !== undefined) _rates.senior_discount_percent = Number(data.senior_discount_percent);
+        }
+    } catch { /* keep defaults */ }
+}
+
+/* Subtotal is VAT-inclusive (sticker price). Senior/PWD discount removes
+   VAT first, then applies the discount rate — per RA 9994 / RA 10754 —
+   rather than just knocking a percentage off the sticker price. */
+function computePosTotals(subtotal, seniorDiscount) {
+    if (!seniorDiscount) return { subtotal, discount: 0, total: subtotal };
+    const netOfVat = Math.round((subtotal / (1 + _rates.vat_rate_percent / 100)) * 100) / 100;
+    const discount = Math.round((netOfVat * (_rates.senior_discount_percent / 100)) * 100) / 100;
+    return { subtotal, discount, total: netOfVat - discount };
+}
+
 function renderPosCart() {
     const container = document.getElementById('pos-cart-items');
     const countEl = document.getElementById('pos-item-count');
     const totalEl = document.getElementById('pos-total');
+    const seniorEl = document.getElementById('pos-senior-discount');
+    const subtotalRow = document.getElementById('pos-subtotal-row');
+    const discountRow = document.getElementById('pos-discount-row');
 
     if (!posCart.length) {
         container.innerHTML = '<div class="pos-empty">No items added yet.<br>Click a product to add it.</div>';
         countEl.textContent = '0 items';
         totalEl.textContent = '₱0.00';
+        subtotalRow.style.display = 'none';
+        discountRow.style.display = 'none';
         return;
     }
 
-    const total = posCart.reduce((s, i) => s + i.price * i.qty, 0);
+    const subtotal = posCart.reduce((s, i) => s + i.price * i.qty, 0);
+    const seniorDiscount = !!(seniorEl && seniorEl.checked);
+    const { discount, total } = computePosTotals(subtotal, seniorDiscount);
     countEl.textContent = `${posCart.reduce((s, i) => s + i.qty, 0)} items`;
     totalEl.textContent = `₱${total.toFixed(2)}`;
+    if (seniorDiscount) {
+        subtotalRow.style.display = 'flex';
+        discountRow.style.display = 'flex';
+        document.getElementById('pos-subtotal').textContent = `₱${subtotal.toFixed(2)}`;
+        document.getElementById('pos-discount').textContent = `−₱${discount.toFixed(2)}`;
+    } else {
+        subtotalRow.style.display = 'none';
+        discountRow.style.display = 'none';
+    }
 
     container.innerHTML = posCart.map(item => `
     <div class="pos-cart-item">
@@ -466,6 +601,11 @@ function changePosQty(id, delta) {
 function clearPosCart() {
     posCart = [];
     document.querySelectorAll('.pos-payment-btn').forEach(b => b.classList.remove('selected'));
+    const seniorEl = document.getElementById('pos-senior-discount');
+    if (seniorEl) seniorEl.checked = false;
+    const verifyEl = document.getElementById('pos-walkin-verify');
+    if (verifyEl) verifyEl.checked = false;
+    updateWalkinVerifyUI();
     renderPosCart();
 }
 
@@ -497,6 +637,27 @@ function onPosCustomerChange() {
     document.getElementById('pos-customer-note').textContent = c
         ? `Selected: ${c.full_name}. The order is saved to their account for pick-up.`
         : 'Pick a registered customer, or leave as walk-in.';
+    updateWalkinVerifyUI();
+}
+
+/* Face-to-face ID verification is required for every walk-in sale (no
+   registered customer picked) — checkout used to go straight through with
+   no verification step at all. A registered customer's identity is already
+   tied to their logged-in account, so this only applies to walk-ins. */
+function updateWalkinVerifyUI() {
+    const id = document.getElementById('pos-customer')?.value;
+    const isWalkin = !id;
+    const wrap = document.getElementById('pos-walkin-verify-wrap');
+    const checkbox = document.getElementById('pos-walkin-verify');
+    const btn = document.getElementById('pos-process-btn');
+    if (!wrap || !checkbox || !btn) return;
+    wrap.hidden = !isWalkin;
+    if (!isWalkin) {
+        checkbox.checked = false;
+        btn.disabled = false;
+    } else {
+        btn.disabled = !checkbox.checked;
+    }
 }
 
 async function processSale() {
@@ -507,8 +668,16 @@ async function processSale() {
 
     const customerId = document.getElementById('pos-customer').value;
     const customer = _posCustomers.find(c => c.id === customerId) || null;
+    const seniorDiscount = !!document.getElementById('pos-senior-discount')?.checked;
+    // Defense in depth: never let a walk-in sale through without the
+    // verification checkbox ticked, even if the button's disabled state
+    // was somehow bypassed.
+    if (!customer && !document.getElementById('pos-walkin-verify')?.checked) {
+        showToast('Verify this walk-in customer\u2019s ID face-to-face before confirming the sale.', 4500);
+        return;
+    }
 
-    const btn = document.getElementById('pos-process-btn');
+
     btn.disabled = true; btn.textContent = 'Placing order…';
 
     try {
@@ -517,13 +686,14 @@ async function processSale() {
             items,
             fulfillment: 'pickup',
             notes: customer ? 'POS click-and-collect · Pick-up at counter' : 'POS walk-in sale · Pick-up at counter',
+            senior_discount: seniorDiscount,
         };
         if (customer) body.customer_id = customer.id;
         const res = await Auth.fetch(`/orders`, { method: 'POST', body });
         const data = await Auth.readJson(res);
         if (!res.ok || data.__notJson) throw new Error(data.error || 'Unable to place the order.');
 
-        showReceipt(data, customer);
+        showReceipt(data, customer, seniorDiscount);
         clearPosCart();
         loadDashboard();
         loadOrders();
@@ -536,30 +706,84 @@ async function processSale() {
     }
 }
 
-function showReceipt(order, customer) {
-    const total = posCart.reduce((s, i) => s + i.price * i.qty, 0);
-    const now = new Date().toLocaleString('en-PH');
-    const items = [...posCart];
+function renderReceiptBody(order, customerName, items, seniorDiscount) {
+    const now = new Date(order.placed_at || Date.now()).toLocaleString('en-PH');
     const label = order.order_label || ('ORD-' + String(order.order_id).slice(0, 8).toUpperCase());
+    const total = items.reduce((s, i) => s + i.price * i.qty, 0);
+    const subtotal = Number(order.subtotal_amount ?? total);
+    const discount = Number(order.discount_amount ?? 0);
+    const discountRows = seniorDiscount ? `
+    <div class="receipt-row" style="border:none;padding-top:4px;"><span>Subtotal (incl. VAT)</span><span>₱${subtotal.toFixed(2)}</span></div>
+    <div class="receipt-row" style="border:none;color:var(--red);"><span>Senior/PWD discount</span><span>−₱${discount.toFixed(2)}</span></div>
+    <div class="receipt-row" style="border:none;padding-bottom:4px;"><span style="color:var(--muted);">VAT-exempt</span><span style="color:var(--muted);">per RA 9994 / RA 10754</span></div>
+    <div style="border-top:1px dashed var(--border);margin:6px 0;"></div>
+  ` : '';
 
     document.getElementById('receipt-body').innerHTML = `
     <div class="receipt-order-no">Order number<strong>${esc(label)}</strong></div>
     <div class="receipt-row" style="border:none;padding-bottom:4px;"><span style="color:var(--muted);">Date &amp; Time</span><span>${now}</span></div>
-    <div class="receipt-row" style="border:none;padding-bottom:4px;"><span style="color:var(--muted);">Customer</span><span>${esc(customer ? customer.full_name : 'Walk-in')}</span></div>
+    <div class="receipt-row" style="border:none;padding-bottom:4px;"><span style="color:var(--muted);">Customer</span><span>${esc(customerName || 'Walk-in')}</span></div>
     <div class="receipt-row" style="border:none;padding-bottom:4px;"><span style="color:var(--muted);">Fulfillment</span><span>In-store pick-up</span></div>
     <div class="receipt-row" style="border:none;padding-bottom:4px;"><span style="color:var(--muted);">Status</span><span>Pending pick-up · Unpaid</span></div>
     <div style="border-top:1px dashed var(--border);margin:10px 0;"></div>
     ${items.map(i => `<div class="receipt-row"><span>${esc(i.name)} × ${i.qty}</span><span>₱${(i.price * i.qty).toFixed(2)}</span></div>`).join('')}
     <div style="border-top:2px solid var(--border);margin:10px 0;"></div>
+    ${discountRows}
     <div class="receipt-total"><span>TOTAL</span><span>₱${Number(order.total_amount ?? total).toFixed(2)}</span></div>
-    <button class="btn" type="button" style="width:100%;margin-top:14px;justify-content:center;" onclick="closeReceipt(); openPayment('${order.order_id}')">Proceed to Payment</button>
+    <button class="btn" type="button" style="width:100%;margin-top:14px;justify-content:center;" onclick="tryOpenPayment('${order.order_id}')">Proceed to Payment</button>
     <div style="text-align:center;margin-top:12px;font-size:12px;color:var(--muted);">Added to the Orders queue as pending pick-up.<br>Angel's Pharmacy — Valenzuela City</div>
   `;
+    _receiptOrderId = order.order_id;
     document.getElementById('receipt-overlay').classList.add('open');
 }
 
+function showReceipt(order, customer, seniorDiscount) {
+    const items = posCart.map(i => ({ name: i.name, qty: i.qty, price: i.price }));
+    renderReceiptBody(order, customer ? customer.full_name : 'Walk-in', items, seniorDiscount);
+}
+
+/* Lets staff print the receipt for an order that is already in the Orders
+   queue (not just a just-placed POS sale) — needed so "Proceed to Payment"
+   there can require a print too, instead of opening payment directly. */
+async function viewOrderReceipt(orderId) {
+    const cached = _orders.find(o => o.order_id === orderId);
+    try {
+        const res = await Auth.fetch(`/orders/${orderId}`);
+        const d = await Auth.readJson(res);
+        if (!res.ok || d.__notJson) { showToast(d.error || 'Order not found.'); return; }
+        const order = {
+            ...d,
+            order_label: d.order_number ? `ORD-${d.order_number}` : 'ORD-' + d.order_id.slice(0, 8).toUpperCase(),
+        };
+        const items = (d.OrderItem || []).map(i => ({
+            name: i.medicines?.name || 'Item',
+            qty: i.quantity,
+            price: Number(i.unit_price),
+        }));
+        renderReceiptBody(order, cached?.profiles?.full_name, items, !!order.is_senior_discount);
+    } catch (err) {
+        showToast(err.message || 'Could not load the receipt.', 5000);
+    }
+}
+
+/* Gate for giving change / recording payment: require the receipt for this
+   order to have been printed at least once this session first. If not,
+   show (or re-show) the receipt instead of opening payment. */
+function tryOpenPayment(orderId) {
+    if (!receiptPrinted(orderId)) {
+        showToast('Print the receipt before proceeding to payment.', 4000);
+        viewOrderReceipt(orderId);
+        return;
+    }
+    closeReceipt();
+    openPayment(orderId);
+}
+
 function closeReceipt() { document.getElementById('receipt-overlay').classList.remove('open'); }
-function printReceipt() { window.print(); }
+function printReceipt() {
+    if (_receiptOrderId) markReceiptPrinted(_receiptOrderId);
+    window.print();
+}
 
 /* ── PAYMENT (FT-10 / FT-11) ── */
 let _payOrder = null;
@@ -590,12 +814,10 @@ async function openPayment(orderId) {
 }
 function closePayment() { document.getElementById('pay-overlay').classList.remove('open'); _payOrder = null; }
 
-function payMethod() { return document.querySelector('input[name="pay-method"]:checked')?.value || 'cash'; }
+// GCash was removed — cash is the only payment method now, so there is no
+// longer a method picker to read from the form.
+function payMethod() { return 'cash'; }
 function onPayMethodChange() {
-    const cash = payMethod() === 'cash';
-    document.getElementById('pay-cash-field').hidden = !cash;
-    document.getElementById('pay-change-row').hidden = !cash;
-    document.getElementById('pay-gcash-field').hidden = cash;
     document.getElementById('pay-error').hidden = true;
     updateChangePreview();
 }
@@ -612,20 +834,24 @@ async function confirmPayment() {
     if (!_payOrder) return;
     const errEl = document.getElementById('pay-error');
     errEl.hidden = true;
+    // Defense in depth: even if payment was somehow opened without going
+    // through tryOpenPayment() (the normal entry point), never let change
+    // be given / a payment be recorded until the receipt has been printed.
+    if (!receiptPrinted(_payOrder.order_id)) {
+        errEl.textContent = 'Print the receipt before confirming payment.';
+        errEl.hidden = false;
+        return;
+    }
     const method = payMethod();
     const body = { method };
-    if (method === 'cash') {
-        const raw = document.getElementById('pay-tendered').value;
-        if (raw === '') { errEl.textContent = 'Enter the amount tendered.'; errEl.hidden = false; return; }
-        body.tendered = Number(raw);
-        if (Math.round(body.tendered * 100) < Math.round(Number(_payOrder.total_amount) * 100)) {
-            // FT-11 — refused; the order stays unpaid.
-            errEl.textContent = 'Tendered amount is less than the total due.';
-            errEl.hidden = false;
-            return;
-        }
-    } else {
-        body.reference = document.getElementById('pay-reference').value.trim();
+    const raw = document.getElementById('pay-tendered').value;
+    if (raw === '') { errEl.textContent = 'Enter the amount tendered.'; errEl.hidden = false; return; }
+    body.tendered = Number(raw);
+    if (Math.round(body.tendered * 100) < Math.round(Number(_payOrder.total_amount) * 100)) {
+        // FT-11 — refused; the order stays unpaid.
+        errEl.textContent = 'Tendered amount is less than the total due.';
+        errEl.hidden = false;
+        return;
     }
 
     const btn = document.getElementById('pay-confirm-btn');
@@ -702,7 +928,8 @@ async function createUser() {
 }
 
 async function unlockUser(userId, btn) {
-    if (!confirm('Unlock this account? The user will be able to log in again.')) return;
+    const ok = await askConfirm({ title: 'Unlock account?', message: 'Unlock this account? The user will be able to log in again.', confirmLabel: 'Unlock' });
+    if (!ok) return;
     if (btn) btn.disabled = true;
     const res = await Auth.fetch(`/admin/users/${userId}/unlock`, { method: 'POST' });
     const data = await Auth.readJson(res);
@@ -881,12 +1108,16 @@ async function confirmRestock() {
     } finally { btn.disabled = false; }
 }
 
-/* ── PRESCRIPTION OCR (pharmacist / admin) ──
-   Reads the text on a prescription photo so the pharmacist can check it quickly, and highlights
-   medicines from our catalog that appear in it. A pharmacist still approves or rejects. */
+/* ── PRESCRIPTION VIEWER (pharmacist / admin) ──
+   Combines what used to be two separate things — "View" (opened the raw
+   file in a new tab) and "Read (OCR)" (a separate popup with just the
+   recognised text) — into one popup: the prescription image with
+   rotate/zoom controls, and the OCR reading underneath it. A pharmacist
+   still approves or rejects from the table; this is read-only. */
 const TESSERACT_SRC = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
 let _tesseractLoading = null;
 const _ocrCache = {};
+const _rxViewState = { rotation: 0, zoom: 1 };
 
 function loadTesseract() {
     if (window.Tesseract) return Promise.resolve(window.Tesseract);
@@ -918,51 +1149,100 @@ function openOcrDialog(html) {
 }
 function closeOcrDialog() { document.getElementById('ocr-overlay').classList.remove('open'); }
 
-function renderOcr(result) {
+function renderOcrSection(result) {
     const matches = result.matches.length
         ? `<div class="ocr-matches">${result.matches.map(m => `<span class="badge safe">${esc(m.name)}${m.requires_rx ? ' · Rx' : ''}</span>`).join('')}</div>`
         : '<p class="small muted" style="margin:0 0 10px;">No catalog medicine names were recognised.</p>';
     const text = result.text.trim()
         ? `<pre class="ocr-text">${esc(result.text.trim())}</pre>`
-        : '<p class="small muted">No readable text was found. Open the file with “View” and read it directly.</p>';
+        : '<p class="small muted">No readable text was found.</p>';
     return `
       <div class="small" style="font-weight:700;margin-bottom:6px;">Catalog medicines found</div>
       ${matches}
       <div class="small" style="font-weight:700;margin:12px 0 6px;">Text read from the prescription</div>
       ${text}
-      <p class="small muted" style="margin-top:10px;">OCR is a helper only — always check the original file before approving.</p>`;
+      <p class="small muted" style="margin-top:10px;">OCR is a helper only — always check the image above before approving.</p>`;
 }
 
-async function readRxOcr(id, fileName, btn) {
-    if (_ocrCache[id]) { openOcrDialog(renderOcr(_ocrCache[id])); return; }
-    if (/\.pdf$/i.test(fileName || '')) {
-        openOcrDialog('<p style="margin:0;">OCR reads photos (JPG, PNG, WEBP). This prescription is a PDF — click “View” to read it.</p>');
-        return;
-    }
+/* Rotate/zoom controls act on the <img id="rx-view-img"> inside the open dialog. */
+function rxViewApplyTransform() {
+    const img = document.getElementById('rx-view-img');
+    if (!img) return;
+    img.style.transform = `rotate(${_rxViewState.rotation}deg) scale(${_rxViewState.zoom})`;
+}
+function rxViewRotate(deg) {
+    _rxViewState.rotation = (_rxViewState.rotation + deg + 360) % 360;
+    rxViewApplyTransform();
+}
+function rxViewZoom(delta) {
+    _rxViewState.zoom = Math.min(3, Math.max(0.5, Math.round((_rxViewState.zoom + delta) * 10) / 10));
+    rxViewApplyTransform();
+}
+function rxViewReset() {
+    _rxViewState.rotation = 0; _rxViewState.zoom = 1;
+    rxViewApplyTransform();
+}
+
+function renderRxViewerShell(imgUrl, isPdf) {
+    const imageArea = isPdf
+        ? `<p style="margin:0 0 14px;">This prescription is a PDF. <a href="${imgUrl}" target="_blank" rel="noopener">Open it in a new tab</a> to read it — rotate/zoom and OCR work on photos only (JPG, PNG, WEBP).</p>`
+        : `
+      <div class="rx-view-toolbar" style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
+        <button class="row-action" type="button" onclick="rxViewRotate(-90)">⟲ Rotate</button>
+        <button class="row-action" type="button" onclick="rxViewRotate(90)">⟳ Rotate</button>
+        <button class="row-action" type="button" onclick="rxViewZoom(0.2)">+ Zoom</button>
+        <button class="row-action" type="button" onclick="rxViewZoom(-0.2)">− Zoom</button>
+        <button class="row-action" type="button" onclick="rxViewReset()">Reset</button>
+      </div>
+      <div class="rx-view-frame" style="overflow:auto;max-height:46vh;border:1px solid var(--border);border-radius:12px;background:var(--off-white);display:flex;align-items:center;justify-content:center;margin-bottom:14px;">
+        <img id="rx-view-img" src="${imgUrl}" alt="Prescription" style="max-width:100%;transition:transform 0.15s;transform-origin:center center;" />
+      </div>`;
+    return `${imageArea}<div id="rx-view-ocr"><p class="small muted">Reading text from the prescription…</p></div>`;
+}
+
+async function openRxViewer(id, fileName, btn) {
     const label = btn ? btn.textContent : '';
-    if (btn) { btn.disabled = true; btn.textContent = 'Reading…'; }
+    if (btn) { btn.disabled = true; btn.textContent = 'Opening…'; }
+    _rxViewState.rotation = 0; _rxViewState.zoom = 1;
     try {
         const res = await Auth.fetch(`/prescriptions/${id}/file`);
         const data = await Auth.readJson(res);
         if (!res.ok || data.__notJson) throw new Error(data.error || 'Could not load the file.');
+
+        const isPdf = /\.pdf$/i.test(fileName || '');
+        document.getElementById('ocr-title').textContent = 'Prescription';
+        openOcrDialog(renderRxViewerShell(data.url, isPdf));
+        if (isPdf) return;
+
+        if (_ocrCache[id]) {
+            document.getElementById('rx-view-ocr').innerHTML = renderOcrSection(_ocrCache[id]);
+            return;
+        }
         const fileRes = await fetch(data.url);
         if (!fileRes.ok) throw new Error('Could not download the prescription file.');
         const blob = await fileRes.blob();
         if (blob.type === 'application/pdf') {
-            openOcrDialog('<p style="margin:0;">OCR reads photos (JPG, PNG, WEBP). This prescription is a PDF — click “View” to read it.</p>');
+            document.getElementById('rx-view-ocr').innerHTML =
+                '<p class="small muted">OCR reads photos (JPG, PNG, WEBP). This file is a PDF — use the link above to read it.</p>';
             return;
         }
         const Tesseract = await loadTesseract();
         const { data: ocr } = await Tesseract.recognize(blob, 'eng', {
-            logger: m => { if (btn && m.status === 'recognizing text') btn.textContent = `Reading… ${Math.round(m.progress * 100)}%`; },
+            logger: m => {
+                if (m.status === 'recognizing text') {
+                    const ocrEl = document.getElementById('rx-view-ocr');
+                    if (ocrEl) ocrEl.innerHTML = `<p class="small muted">Reading text… ${Math.round(m.progress * 100)}%</p>`;
+                }
+            },
         });
         const text = ocr?.text || '';
         _ocrCache[id] = { text, matches: matchCatalog(text) };
-        openOcrDialog(renderOcr(_ocrCache[id]));
+        const ocrEl = document.getElementById('rx-view-ocr');
+        if (ocrEl) ocrEl.innerHTML = renderOcrSection(_ocrCache[id]);
     } catch (err) {
-        showToast(err.message || 'OCR failed. Please try again.', 5000);
+        showToast(err.message || 'Could not open the prescription. Please try again.', 5000);
     } finally {
-        if (btn) { btn.disabled = false; btn.textContent = label || 'Read (OCR)'; }
+        if (btn) { btn.disabled = false; btn.textContent = label || 'View'; }
     }
 }
 
@@ -1051,6 +1331,56 @@ function showNotice(title, message) {
     document.getElementById('notice-ok').focus();
 }
 function closeNotice() { document.getElementById('notice-overlay').classList.remove('open'); }
+
+/* ── CONFIRM DIALOG (replaces native confirm()/prompt() popups) ──
+   Styled to match the rest of the app instead of the browser's plain gray
+   confirm()/prompt() boxes. Also used for "Cancel order", which previously
+   had no confirmation at all.
+   Usage: const ok = await askConfirm({ title, message });
+          const reason = await askConfirm({ title, message, requireReason: true, reasonLabel }); // null if cancelled, string if confirmed
+*/
+let _confirmResolve = null;
+let _confirmRequireReason = false;
+
+function askConfirm({ title = 'Are you sure?', message = '', confirmLabel = 'Confirm', requireReason = false, reasonLabel = 'Reason' } = {}) {
+    document.getElementById('confirm-title').textContent = title;
+    document.getElementById('confirm-msg').textContent = message;
+    document.getElementById('confirm-ok-btn').textContent = confirmLabel;
+    const reasonWrap = document.getElementById('confirm-reason-wrap');
+    const reasonInput = document.getElementById('confirm-reason');
+    const reasonError = document.getElementById('confirm-reason-error');
+    _confirmRequireReason = requireReason;
+    reasonInput.value = '';
+    reasonError.style.display = 'none';
+    if (requireReason) {
+        document.getElementById('confirm-reason-label').textContent = reasonLabel;
+        reasonWrap.hidden = false;
+    } else {
+        reasonWrap.hidden = true;
+    }
+    document.getElementById('confirm-overlay').classList.add('open');
+    (requireReason ? reasonInput : document.getElementById('confirm-ok-btn')).focus();
+    return new Promise((resolve) => { _confirmResolve = resolve; });
+}
+
+function resolveConfirmDialog(confirmed) {
+    if (confirmed && _confirmRequireReason) {
+        const reason = document.getElementById('confirm-reason').value.trim();
+        if (!reason) {
+            document.getElementById('confirm-reason-error').style.display = 'block';
+            document.getElementById('confirm-reason').focus();
+            return; // keep dialog open until a reason is given, or Cancel is clicked
+        }
+        document.getElementById('confirm-overlay').classList.remove('open');
+        if (_confirmResolve) { _confirmResolve(reason); _confirmResolve = null; }
+        return;
+    }
+    document.getElementById('confirm-overlay').classList.remove('open');
+    if (_confirmResolve) { _confirmResolve(confirmed ? true : null); _confirmResolve = null; }
+}
+document.getElementById('confirm-reason')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) resolveConfirmDialog(true);
+});
 
 /* ── EDIT PRODUCT MODAL ── */
 function showAdminOnly(message) {
@@ -1224,7 +1554,8 @@ document.addEventListener('keydown', e => {
 
 /* ── SETTINGS ── */
 const SETTING_FIELDS = ['pharmacy_name', 'license_no', 'location', 'regulatory_body', 'contact_email',
-    'contact_phone', 'hours_weekday', 'hours_saturday', 'hours_sunday', 'low_stock_threshold'];
+    'contact_phone', 'hours_weekday', 'hours_saturday', 'hours_sunday', 'low_stock_threshold',
+    'vat_rate_percent', 'senior_discount_percent'];
 
 function settingsMsg(id, text, ok) {
     const el = document.getElementById(id);
@@ -1270,6 +1601,8 @@ async function saveSettings() {
     const body = {};
     SETTING_FIELDS.forEach(f => { body[f] = document.getElementById('set-' + f).value; });
     body.low_stock_threshold = Number(body.low_stock_threshold);
+    body.vat_rate_percent = Number(body.vat_rate_percent);
+    body.senior_discount_percent = Number(body.senior_discount_percent);
     body.accepting_orders = document.getElementById('set-accepting_orders').checked;
 
     setBusy('settings-save-btn', true, 'Save Settings');

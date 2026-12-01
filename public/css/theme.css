@@ -1404,6 +1404,8 @@ body > footer {
 }
 @keyframes apPop { from { transform: scale(.92) translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
 .ap-dialog-wide { max-width: 560px; text-align: left; }
+/* Prescription viewer needs more room for the image + toolbar than a plain text dialog. */
+.rx-view-dialog { max-width: 640px; }
 .ap-dialog h3 { margin: 0 0 8px; font-size: 22px; color: var(--ink); }
 .ap-dialog p { margin: 0 0 18px; color: var(--text-sub); font-size: 14px; line-height: 1.5; }
 .ap-dialog .btn { width: 100%; justify-content: center; }

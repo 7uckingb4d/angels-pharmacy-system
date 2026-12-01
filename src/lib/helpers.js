@@ -20,7 +20,7 @@ export function serializeProduct(p) {
 const RPC_STATUS = {
   ORDER_EMPTY: 400, INVALID_QUANTITY: 400, PRODUCT_UNAVAILABLE: 400, INSUFFICIENT_STOCK: 409,
   RX_REQUIRED: 403, ORDER_NOT_FOUND: 404, PRODUCT_NOT_FOUND: 404, ORDER_FINAL: 409,
-  TENDER_SHORT: 400, INVALID_PAYMENT: 400, ALREADY_PAID: 409,
+  TENDER_SHORT: 400, INVALID_PAYMENT: 400, ALREADY_PAID: 409, NOT_PAID: 409,
 };
 export function sendRpcError(res, error) {
   const code = /^([A-Z_]+):/.exec(error?.message || '')?.[1];

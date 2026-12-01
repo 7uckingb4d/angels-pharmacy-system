@@ -1,7 +1,8 @@
 // Counter payment rules (pure functions — unit tested in test/payment.test.js).
 // FT-10: cash tendered above the total → change is calculated and the payment is recorded.
 // FT-11: cash tendered below the total → refused with TENDER_SHORT_MESSAGE; the order stays unpaid.
-export const PAYMENT_METHODS = ['cash', 'gcash'];
+// GCash was removed as a payment option — cash only, paid in-store at pick-up.
+export const PAYMENT_METHODS = ['cash'];
 export const TENDER_SHORT_MESSAGE = 'Tendered amount is less than the total due.';
 
 const toCents = (v) => Math.round(Number(v) * 100);
@@ -10,13 +11,7 @@ const toCents = (v) => Math.round(Number(v) * 100);
 export function checkPayment({ total, method, tendered, reference } = {}) {
   const totalCents = toCents(total);
   if (!Number.isFinite(totalCents) || totalCents < 0) return { error: 'Order total is invalid.' };
-  if (!PAYMENT_METHODS.includes(method)) return { error: 'Choose a payment method (Cash or GCash).' };
-
-  if (method === 'gcash') {
-    const ref = String(reference ?? '').trim();
-    if (ref.length < 4 || ref.length > 100) return { error: 'Enter the GCash reference number.' };
-    return { method, amount: totalCents / 100, amount_tendered: totalCents / 100, change_due: 0, reference_number: ref };
-  }
+  if (!PAYMENT_METHODS.includes(method)) return { error: 'Choose a payment method (Cash).' };
 
   if (tendered === undefined || tendered === null || tendered === '') return { error: 'Enter the amount tendered.' };
   const tenderedCents = toCents(tendered);

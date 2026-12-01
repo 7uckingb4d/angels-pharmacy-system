@@ -11,6 +11,8 @@
     <link rel="stylesheet" href="css/catalog.css" />
     <script src="js/auth.js"></script>
 
+    <!-- Shared cart system (drawer, add/remove, checkout) -->
+    <script src="js/backend.js"></script>
     <link rel="stylesheet" href="css/premium.css" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700;800&display=swap" />
@@ -39,6 +41,10 @@
                 <li><a href="more-info.html">More Info</a></li>
                 <li><a href="contact.html">Contact</a></li>
             </ul>
+            <button class="btn-ghost" id="cart-btn" aria-label="Cart"
+                style="display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap;margin-right:4px;">
+                &#128722; <span class="cart-btn-label">Cart</span> <span id="cart-count" class="cart-count">0</span>
+            </button>
             <div id="nav-auth" style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
                 <!-- Populated by JS based on session -->
             </div>

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>My Profile — Angel's Pharmacy</title>
+    <meta name="description" content="Manage your Angel's Pharmacy account details and password." />
+    <link rel="stylesheet" href="css/style.css" />
+    <!-- New Supabase-based auth module -->
+    <script src="/js/auth.js"></script>
+    <!-- Shared cart system (drawer, add/remove, checkout) and nav behavior -->
+    <script src="js/backend.js"></script>
+    <link rel="stylesheet" href="css/premium.css" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/mobile.css" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <style>
+        .profile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+        @media (max-width: 760px) { .profile-grid { grid-template-columns: 1fr; } }
+        .profile-alert {
+            display: none; border-radius: 10px; padding: 10px 14px; font-size: 13px;
+            margin-bottom: 14px; font-weight: 600;
+        }
+        .profile-alert.show { display: block; }
+        .profile-alert.error { background: var(--red-light); color: var(--red-dark); border: 1px solid var(--red-mid); }
+        .profile-alert.success { background: #e8f5e9; color: #1e7d32; border: 1px solid #a5d6a7; }
+        .pass-field-wrap { position: relative; }
+        .pass-field-wrap input { padding-right: 60px !important; }
+        .pass-toggle-btn {
+            position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+            background: none; border: none; cursor: pointer; color: var(--muted);
+            font-size: 12px; font-weight: 700; padding: 4px 6px;
+        }
+        .pass-toggle-btn:hover { color: var(--red); }
+        .read-only-field {
+            padding: 11px 16px; border-radius: var(--radius-sm); background: var(--bg);
+            border: 1.5px solid var(--border); color: var(--muted); font-size: 14px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <nav class="site-nav" aria-label="Main navigation">
+        <div class="nav-container">
+            <a class="brand" href="index.html">
+                <div class="brand-icon" id="logo-wrap">
+                    <img id="logo-img" src="assets/icon.png" alt="Angel's Pharmacy" style="width:100%;height:100%;object-fit:cover;" />
+                    <span id="logo-fallback">A+</span>
+                </div>
+                Angel's Pharmacy
+            </a>
+            <button class="nav-toggle" aria-expanded="false" aria-controls="nav-menu"
+                aria-label="Toggle navigation"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+            <ul id="nav-menu" class="nav-menu" hidden>
+                <li><a href="homepage.html">Home</a></li>
+                <li><a href="catalog.html">Medicines</a></li>
+                <li><a href="about.html">About Us</a></li>
+                <li><a href="more-info.html">More Info</a></li>
+                <li><a href="contact.html">Contact</a></li>
+            </ul>
+            <button class="btn-ghost" id="cart-btn" aria-label="Cart"
+                style="display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap;margin-right:4px;">
+                &#128722; <span class="cart-btn-label">Cart</span> <span id="cart-count" class="cart-count">0</span>
+            </button>
+            <div style="display:flex;align-items:center;gap:10px;margin-left:8px;flex-shrink:0;">
+                <div id="user-avatar"
+                    style="width:34px;height:34px;border-radius:99px;background:var(--red);color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex-shrink:0;cursor:default;"
+                    title=""></div>
+                <span id="user-name"
+                    style="font-size:13px;font-weight:600;color:var(--text-sub);white-space:nowrap;display:none;"></span>
+                <button class="btn-ghost" id="logout-btn" style="font-size:12px;padding:6px 12px;white-space:nowrap;"
+                    onclick="Auth.logOut()">Log Out</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="wrap" role="main">
+
+        <div style="margin-bottom:22px;">
+            <h1 style="font-family:'Playfair Display',serif;font-size:1.7rem;color:var(--red);margin:0 0 4px;">My Profile</h1>
+            <p class="small" style="margin:0;">Update your account details and password.</p>
+        </div>
+
+        <div class="profile-grid">
+
+            <!-- ACCOUNT DETAILS -->
+            <div class="card">
+                <h3 style="margin:0 0 14px;font-size:1.05rem;">Account Details</h3>
+                <div id="account-alert" class="profile-alert" role="alert" aria-live="polite"></div>
+
+                <div class="form-group">
+                    <label for="profile-name">Full Name</label>
+                    <input id="profile-name" type="text" placeholder="Juan dela Cruz" autocomplete="name" />
+                </div>
+                <div class="form-group">
+                    <label for="profile-email">Email Address</label>
+                    <div id="profile-email" class="read-only-field"></div>
+                </div>
+                <div class="form-group">
+                    <label for="profile-phone">Phone Number</label>
+                    <input id="profile-phone" type="tel" placeholder="09XX XXX XXXX" autocomplete="tel" />
+                </div>
+                <button class="btn" id="save-profile-btn" style="width:100%;margin-top:4px;">Save Changes</button>
+            </div>
+
+            <!-- CHANGE PASSWORD -->
+            <div class="card">
+                <h3 style="margin:0 0 14px;font-size:1.05rem;">Change Password</h3>
+                <div id="password-alert" class="profile-alert" role="alert" aria-live="polite"></div>
+
+                <div class="form-group">
+                    <label for="current-pass">Current Password</label>
+                    <div class="pass-field-wrap">
+                        <input id="current-pass" type="password" placeholder="Enter current password" autocomplete="current-password" />
+                        <button type="button" class="pass-toggle-btn" data-target="current-pass">Show</button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="new-pass">New Password</label>
+                    <div class="pass-field-wrap">
+                        <input id="new-pass" type="password" placeholder="At least 6 characters" autocomplete="new-password" />
+                        <button type="button" class="pass-toggle-btn" data-target="new-pass">Show</button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="confirm-pass">Confirm New Password</label>
+                    <div class="pass-field-wrap">
+                        <input id="confirm-pass" type="password" placeholder="Re-enter new password" autocomplete="new-password" />
+                        <button type="button" class="pass-toggle-btn" data-target="confirm-pass">Show</button>
+                    </div>
+                </div>
+                <button class="btn" id="save-password-btn" style="width:100%;margin-top:4px;">Update Password</button>
+            </div>
+
+        </div>
+
+        <!-- ORDER HISTORY -->
+        <div class="card" style="margin-top:24px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <h3 style="margin:0;font-size:1.05rem;">Order History</h3>
+                <span class="small muted" id="orders-count"></span>
+            </div>
+            <div id="orders-history-list"><div class="small muted">Loading…</div></div>
+        </div>
+
+        <!-- PRESCRIPTION HISTORY -->
+        <div class="card" style="margin-top:24px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <h3 style="margin:0;font-size:1.05rem;">Prescription History</h3>
+                <span class="small muted" id="prescriptions-count"></span>
+            </div>
+            <div id="prescriptions-history-list"><div class="small muted">Loading…</div></div>
+        </div>
+
+    </div>
+
+    <!-- PRESCRIPTION VIEW (image + OCR, same pattern as the admin queue) -->
+    <div class="ap-dialog-overlay" id="rx-view-overlay" onclick="if (event.target === this) closeRxView()">
+        <div class="ap-dialog ap-dialog-wide rx-view-dialog" role="dialog" aria-modal="true" aria-labelledby="rx-view-title">
+            <button class="ap-dialog-close" type="button" onclick="closeRxView()" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <h3 id="rx-view-title">Prescription</h3>
+            <div id="rx-view-body"></div>
+        </div>
+    </div>
+
+    <footer
+        style="max-width:var(--container);margin:0 auto;padding:22px 24px;text-align:center;color:var(--muted);font-size:12px;border-top:1px solid var(--border);">
+        <span id="year"></span> Angel's Pharmacy — Valenzuela City &nbsp;|&nbsp;
+        <a href="contact.html">Contact Us</a>
+    </footer>
+
+    <div class="toast" id="toast"></div>
+
+    <script src="js/profile.js"></script>
+    <script src="js/ui.js" defer></script>
+</body>
+
+</html>

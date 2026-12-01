@@ -37,12 +37,17 @@
                 <li><a href="more-info.html">More Info</a></li>
                 <li><a href="contact.html">Contact</a></li>
             </ul>
+            <button class="btn-ghost" id="cart-btn" aria-label="Cart"
+                style="display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap;margin-right:4px;">
+                &#128722; <span class="cart-btn-label">Cart</span> <span id="cart-count" class="cart-count">0</span>
+            </button>
             <div style="display:flex;align-items:center;gap:10px;margin-left:8px;flex-shrink:0;">
                 <div id="user-avatar"
                     style="width:34px;height:34px;border-radius:99px;background:var(--red);color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex-shrink:0;cursor:default;"
                     title=""></div>
                 <span id="user-name"
                     style="font-size:13px;font-weight:600;color:var(--text-sub);white-space:nowrap;display:none;"></span>
+                <a href="profile.html" class="btn-ghost" style="font-size:12px;padding:6px 12px;white-space:nowrap;">Profile</a>
                 <button class="btn-ghost" id="logout-btn" style="font-size:12px;padding:6px 12px;white-space:nowrap;"
                     onclick="Auth.logOut()">Log Out</button>
             </div>
@@ -61,7 +66,6 @@
                     <span class="hero-badge">Licensed Pharmacists</span>
                     <span class="hero-badge">Real-time Stock</span>
                     <span class="hero-badge">Click &amp; Collect</span>
-                    <!-- <span class="hero-badge">GCash / Maya / Card</span> -->
                 </div>
             </div>
             <div class="hero-actions">
@@ -84,10 +88,8 @@
                     style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--text-sub);cursor:pointer;">
                     <input type="checkbox" id="filter-sameday" style="accent-color:var(--red);" /> Same-day
                 </label>
-                <button class="btn-ghost" id="cart-btn" aria-label="Cart"
-                    style="display:flex;align-items:center;gap:4px;">
-                    Cart <span id="cart-count" class="cart-count">0</span>
-                </button>
+                <!-- Cart button now lives in the top nav (next to Log Out) so it's in the
+                     same place on every page, not just here below the hero banner. -->
             </div>
         </div>
 

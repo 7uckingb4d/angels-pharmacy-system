@@ -23,11 +23,8 @@ test('exact cash gives zero change; centavos are handled', () => {
   assert.equal(checkPayment({ total: 100, method: 'cash', tendered: 99.99 }).error, TENDER_SHORT_MESSAGE);
 });
 
-test('GCash needs a reference number and has no change', () => {
-  assert.ok(checkPayment({ total: 100, method: 'gcash', reference: '' }).error);
-  const r = checkPayment({ total: 100, method: 'gcash', reference: '1234567890' });
-  assert.equal(r.change_due, 0);
-  assert.equal(r.reference_number, '1234567890');
+test('GCash was removed — it is refused like any other unknown method', () => {
+  assert.ok(checkPayment({ total: 100, method: 'gcash', reference: '1234567890' }).error);
 });
 
 test('unknown payment methods are refused', () => {

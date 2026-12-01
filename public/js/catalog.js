@@ -1,6 +1,14 @@
 const API = '';
 let allMedicines = [];
 let activeCategory = '';
+/* Staff accounts (admin/pharmacist/counter) should never browse as a
+   customer — same gap fixed on homepage.html. Catalog doesn't require
+   login to view, so only redirect when a staff account happens to be
+   signed in. */
+(function () {
+    const session = Auth.getSession();
+    if (session && Auth.isStaff(session.role)) window.location.replace('admin.html');
+})();
 
 /* ── On load ── */
 document.getElementById('year').textContent = new Date().getFullYear();
@@ -11,15 +19,12 @@ if (logoImg) {
     logoImg.onerror = () => { logoImg.style.display = 'none'; };
 }
 
-const toggle = document.querySelector('.nav-toggle');
-const menu = document.getElementById('nav-menu');
-if (toggle && menu) {
-    toggle.addEventListener('click', () => {
-        const open = !menu.hidden;
-        menu.hidden = open;
-        toggle.setAttribute('aria-expanded', String(!open));
-    });
-}
+/* Hamburger menu toggle is handled by backend.js's initNav() (loaded on this
+   page for the shared cart system). A second click handler was previously
+   attached here too, which fought with initNav()'s own toggle on every
+   click and made the menu appear broken (opens then immediately closes).
+   Removed to avoid the double-binding — initNav() is now the single
+   source of truth. */
 
 /* ── Nav auth state ── */
 function renderNavAuth() {
@@ -29,6 +34,7 @@ function renderNavAuth() {
         const initial = (session.full_name || session.email).charAt(0).toUpperCase();
         navAuth.innerHTML = `
       <div style="width:32px;height:32px;border-radius:99px;background:linear-gradient(135deg,var(--red),var(--red-dark));color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;">${initial}</div>
+      <a href="profile.html" class="btn-ghost" style="font-size:12px;padding:7px 14px;">Profile</a>
       <a href="${Auth.homeFor(session)}" class="btn" style="font-size:12px;padding:7px 14px;">My Account</a>
     `;
     } else {

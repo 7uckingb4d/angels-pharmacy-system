@@ -28,6 +28,14 @@ router.post('/signup', async (req, res) => {
   });
   if (error) return res.status(400).json({ error: error.message });
 
+  // A LoginAttempt row for this email can persist from before this account
+  // existed (failed tries against a since-deleted account, or someone
+  // probing a not-yet-registered email) — nothing ever cleared it except a
+  // successful login or an admin unlock. Without this, a brand-new account
+  // could inherit a near-full failure count and lock after just one real
+  // wrong try. Clear it so a new account always starts with a clean slate.
+  await clearLoginFailures(email.trim().toLowerCase());
+
   // Profiles row is created by the handle_new_user trigger.
   await audit(req, 'auth.signup', {
     actor: { id: data.user?.id, email: data.user?.email, role: 'customer', name: full_name.trim() },
