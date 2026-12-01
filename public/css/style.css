@@ -67,6 +67,11 @@ body {
     height: 5px;
 }
 
+/* Firefox doesn't support ::-webkit-scrollbar — without this it falls back
+   to the default thick gray scrollbar, which looked out of place next to
+   the thin styled one everywhere else (e.g. inside the signup modal). */
+* { scrollbar-width: thin; scrollbar-color: var(--red) transparent; }
+
 ::-webkit-scrollbar-track {
     background: transparent;
 }

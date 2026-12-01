@@ -231,21 +231,26 @@
                             </div>
                             <div class="pos-cart-footer">
                                 <div class="pickup-note" style="margin-bottom:12px;">In-store pick-up only — no delivery. Payment is taken at the counter.</div>
-                                <label class="settings-toggle" style="margin-bottom:12px;" id="pos-senior-wrap">
-                                    <input id="pos-senior-discount" type="checkbox" onchange="renderPosCart()" />
-                                    <span><strong>Senior Citizen / PWD discount</strong><small>Only after verifying ID face-to-face. VAT-exempt + discount applied to the total.</small></span>
-                                </label>
-                                <div class="pos-total" id="pos-subtotal-row" style="display:none;font-size:13px;color:var(--muted);padding-top:0;">
-                                    <span>Subtotal (incl. VAT)</span>
-                                    <span id="pos-subtotal">₱0.00</span>
-                                </div>
-                                <div class="pos-total" id="pos-discount-row" style="display:none;font-size:13px;color:var(--red);padding-top:0;">
-                                    <span>Senior/PWD discount</span>
-                                    <span id="pos-discount">−₱0.00</span>
-                                </div>
-                                <div class="pos-total">
-                                    <span class="pos-total-label">TOTAL</span>
-                                    <span class="pos-total-amount" id="pos-total">₱0.00</span>
+                                <!-- Discount toggle grouped together with the totals it affects
+                                     (subtotal → discount → total), instead of sitting as a
+                                     disconnected checkbox above an unrelated-looking total. -->
+                                <div class="pos-totals-block">
+                                    <label class="settings-toggle" id="pos-senior-wrap">
+                                        <input id="pos-senior-discount" type="checkbox" onchange="renderPosCart()" />
+                                        <span><strong>Senior Citizen / PWD discount</strong><small>Only after verifying ID face-to-face. VAT-exempt + discount applied below.</small></span>
+                                    </label>
+                                    <div class="pos-total" id="pos-subtotal-row" style="display:none;font-size:13px;color:var(--muted);padding-top:0;">
+                                        <span>Subtotal (incl. VAT)</span>
+                                        <span id="pos-subtotal">₱0.00</span>
+                                    </div>
+                                    <div class="pos-total" id="pos-discount-row" style="display:none;font-size:13px;color:var(--red);padding-top:0;">
+                                        <span>Senior/PWD discount</span>
+                                        <span id="pos-discount">−₱0.00</span>
+                                    </div>
+                                    <div class="pos-total" style="margin-bottom:0;">
+                                        <span class="pos-total-label">TOTAL</span>
+                                        <span class="pos-total-amount" id="pos-total">₱0.00</span>
+                                    </div>
                                 </div>
                                 <!-- Shown only for walk-in sales (no registered customer picked). A
                                      registered customer's identity is already tied to their account,
