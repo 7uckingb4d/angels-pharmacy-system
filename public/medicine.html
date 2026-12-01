@@ -2,6 +2,20 @@
 <html lang="en">
 
 <head>
+    <!-- Staff accounts should never see this customer page, not even for a
+         split second. Medicine detail is public (no login required), so
+         only redirect when a staff account happens to be signed in —
+         checked here, synchronously, before anything paints. -->
+    <script>
+        (function () {
+            try {
+                var user = JSON.parse(localStorage.getItem('ap_user') || 'null');
+                var role = String((user && user.role) || '').toLowerCase();
+                var staff = ['admin', 'owner', 'administrator', 'pharmacist', 'counter'];
+                if (staff.indexOf(role) !== -1) location.replace('admin.html');
+            } catch (e) { /* fall through to the normal page load */ }
+        })();
+    </script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Medicine Detail — Angel's Pharmacy</title>

@@ -1203,7 +1203,12 @@ body > footer {
 .status-pill.verified, .status-pill.completed, .status-pill.active { background: var(--mint-soft) !important; color: var(--mint) !important; }
 .status-pill.ready { background: var(--sky-soft) !important; color: var(--sky) !important; }
 .status-pill.cancelled, .status-pill.inactive { background: var(--red-light) !important; color: var(--red) !important; }
-.row-action { border-radius: 999px !important; font-weight: 700 !important; border: 1.5px solid var(--border) !important; transition: all .2s var(--ease) !important; }
+/* Action buttons (Print Receipt, Proceed to Payment, Confirm, Cancel, etc.)
+   were fully rounded like pills/badges — same shape as the status pills
+   next to them — making a row of several look like a cluster of tags
+   instead of clearly clickable buttons. Back to a normal rounded-rectangle
+   button shape. */
+.row-action { border-radius: 9px !important; font-weight: 700 !important; border: 1.5px solid var(--border) !important; transition: all .2s var(--ease) !important; }
 .row-action:hover { border-color: var(--red) !important; color: var(--red) !important; background: var(--red-light) !important; }
 .row-action.danger:hover { background: var(--red) !important; color: #fff !important; }
 

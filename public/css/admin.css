@@ -951,6 +951,15 @@ text-align: center;
 .pos-cart-footer {
 padding: 14px 18px;
 border-top: 1px solid var(--border);
+/* The footer grew taller once the Senior/PWD discount toggle, subtotal
+   breakdown, and walk-in verification checkbox were added on top of the
+   original pickup-note + total + button. The cart panel has a fixed
+   max-height and clips overflow, so on shorter windows the bottom of this
+   footer (including the Confirm Order button) was getting cut off/hidden.
+   Let the footer scroll internally instead of being clipped. */
+max-height: 60vh;
+overflow-y: auto;
+flex-shrink: 0;
 }
 
 .pos-total {

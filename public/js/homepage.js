@@ -211,10 +211,17 @@ function setRequestButton(mode) {
     ['rx-cancel-btn', 'rx-x-btn'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = mode === 'uploading'; });
 }
 
-document.getElementById('rx-file').addEventListener('change', function () {
-    const file = this.files[0];
+/* Shared by both the file picker (change event) and drag-and-drop below —
+   previously only the picker worked; the "Drag & drop" label text had no
+   actual drop handling wired up, and dropping a file (photo OR PDF) did
+   nothing at all. */
+function handleRxFileSelected(file) {
     if (!file) return;
     if (rx.uploading) { showToast('Please wait — your prescription is still uploading.'); return; }
+    if (!file.type.startsWith('image/') && file.type !== 'application/pdf') {
+        showToast('Please choose a photo (JPG, PNG) or a PDF file.', 4000);
+        return;
+    }
 
     rx.file = file;
     rx.fp = fingerprint(file);
@@ -240,7 +247,36 @@ document.getElementById('rx-file').addEventListener('change', function () {
         setRequestButton('ready');
         setRxStep(0);
     }
+}
+
+document.getElementById('rx-file').addEventListener('change', function () {
+    handleRxFileSelected(this.files[0]);
 });
+
+/* Drag-and-drop onto the upload area — works for photos and PDFs alike,
+   same validation and preview path as picking a file via "Browse File". */
+(function () {
+    const dropArea = document.getElementById('upload-area');
+    if (!dropArea) return;
+    ['dragenter', 'dragover'].forEach((evt) => {
+        dropArea.addEventListener(evt, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropArea.classList.add('is-dragover');
+        });
+    });
+    ['dragleave', 'drop'].forEach((evt) => {
+        dropArea.addEventListener(evt, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropArea.classList.remove('is-dragover');
+        });
+    });
+    dropArea.addEventListener('drop', (e) => {
+        const file = e.dataTransfer?.files?.[0];
+        if (file) handleRxFileSelected(file);
+    });
+})();
 
 document.getElementById('request-verification')?.addEventListener('click', async function (e) {
     e.preventDefault();
