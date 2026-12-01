@@ -195,7 +195,7 @@ body, section, .section { background-color: #fff; }
 
 /* v5: brand banner from the real logo artwork, and the photo red as the UI color */
 .site-banner { display: block; width: 100%; background: var(--red); line-height: 0; border-bottom: 1px solid var(--hairline); }
-.site-banner img { display: block; width: 100%; height: 200px; object-fit: contain; }
+.site-banner img { display: block; width: 100%; height: auto; }
 .hero-logo { display: none !important; }
 .page-banner {
   background: #fff !important; color: var(--text) !important;
@@ -246,7 +246,6 @@ body, section, .section { background-color: #fff; }
     .site-nav .btn, .site-nav .btn-ghost { padding: 7px 12px; font-size: 12.5px; white-space: nowrap; }
     .nav-toggle { padding: 6px 9px; }
     .site-banner { border-bottom-width: 1px; }
-    .site-banner img { height: 130px; }
 }
 
 @media (max-width: 400px) {
@@ -260,48 +259,3 @@ body, section, .section { background-color: #fff; }
 .sidebar-section { color: rgba(255, 255, 255, 0.72) !important; }
 .sidebar-link:not(.active) { color: rgba(255, 255, 255, 0.92) !important; }
 .sidebar-sub { color: rgba(255, 255, 255, 0.8) !important; }
-
-/* ---------- v9: the red envelops the banner + hero and ends at the trust bar ---------- */
-.site-banner { border-bottom: none !important; }
-
-.hero-lp {
-  background: var(--red) !important;
-  padding: 64px 24px 84px !important;
-}
-.hero-lp h1 { color: #fff !important; }
-.hero-lp h1 em { color: rgba(255, 255, 255, 0.62) !important; }
-.hero-lp p { color: rgba(255, 255, 255, 0.88) !important; }
-
-.hero-pill {
-  background: #fff !important;
-  border-color: #fff !important;
-  color: var(--red) !important;
-}
-.hero-pill span { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.3) !important; }
-
-.hero-badge {
-  background: transparent !important;
-  border: 1px solid rgba(255, 255, 255, 0.4) !important;
-  color: rgba(255, 255, 255, 0.92) !important;
-}
-
-.hero-actions .btn { background: #fff !important; color: var(--red) !important; }
-.hero-actions .btn:hover { background: var(--red-light) !important; }
-.hero-actions .btn-outline {
-  background: transparent !important;
-  color: #fff !important;
-  border: 1px solid rgba(255, 255, 255, 0.55) !important;
-}
-.hero-actions .btn-outline:hover { background: rgba(255, 255, 255, 0.12) !important; }
-
-@media (max-width: 640px) {
-  .hero-lp { padding: 46px 18px 62px !important; }
-}
-
-/* v10: footer restored — red band with white text */
-footer, .lp-footer, .site-footer { background: var(--red) !important; color: #fff !important; }
-footer p, footer li, footer span, footer a, footer h4, footer h5, footer .footer-tagline, footer .footer-copy { color: rgba(255,255,255,0.88) !important; }
-footer h4, footer h5, footer .footer-col h4 { color: #fff !important; }
-footer a:hover { color: #fff !important; }
-footer .footer-divider { background: rgba(255,255,255,0.25) !important; }
-footer .footer-brand img { filter: brightness(0) invert(1); }

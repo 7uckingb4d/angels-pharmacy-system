@@ -10,6 +10,10 @@
     <!-- New Supabase-based auth module -->
     <script src="/js/auth.js"></script>
     <link rel="stylesheet" href="css/premium.css" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/mobile.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
 </head>
@@ -33,22 +37,22 @@
                 <li><a href="more-info.html">More Info</a></li>
                 <li><a href="contact.html">Contact</a></li>
             </ul>
+            <button class="btn-ghost" id="cart-btn" aria-label="Cart"
+                style="display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap;margin-right:4px;">
+                &#128722; <span class="cart-btn-label">Cart</span> <span id="cart-count" class="cart-count">0</span>
+            </button>
             <div style="display:flex;align-items:center;gap:10px;margin-left:8px;flex-shrink:0;">
                 <div id="user-avatar"
                     style="width:34px;height:34px;border-radius:99px;background:var(--red);color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex-shrink:0;cursor:default;"
                     title=""></div>
                 <span id="user-name"
                     style="font-size:13px;font-weight:600;color:var(--text-sub);white-space:nowrap;display:none;"></span>
+                <a href="profile.html" class="btn-ghost" style="font-size:12px;padding:6px 12px;white-space:nowrap;">Profile</a>
                 <button class="btn-ghost" id="logout-btn" style="font-size:12px;padding:6px 12px;white-space:nowrap;"
                     onclick="Auth.logOut()">Log Out</button>
             </div>
         </div>
     </nav>
-
-    <!-- BRAND BANNER -->
-    <div class="site-banner">
-        <img src="assets/banner.jpg" alt="Angel's Pharmacy Corporation - Ligtas na Gamot sa Presyong Abot na Abot" />
-    </div>
 
     <div class="wrap" role="main">
 
@@ -56,13 +60,12 @@
         <div class="hero">
             <div class="hero-text">
                 <h1>Your Trusted Community Pharmacy</h1>
-                <p>Upload prescriptions, order medicines, and pick up at your nearest branch — fast, safe, and verified.
+                <p>Upload prescriptions, order medicines, and pick up at our pharmacy — fast, safe, and verified.
                 </p>
                 <div class="hero-badges">
                     <span class="hero-badge">Licensed Pharmacists</span>
                     <span class="hero-badge">Real-time Stock</span>
                     <span class="hero-badge">Click &amp; Collect</span>
-                    <!-- <span class="hero-badge">GCash / Maya / Card</span> -->
                 </div>
             </div>
             <div class="hero-actions">
@@ -85,10 +88,8 @@
                     style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--text-sub);cursor:pointer;">
                     <input type="checkbox" id="filter-sameday" style="accent-color:var(--red);" /> Same-day
                 </label>
-                <button class="btn-ghost" id="cart-btn" aria-label="Cart"
-                    style="display:flex;align-items:center;gap:4px;">
-                    Cart <span id="cart-count" class="cart-count">0</span>
-                </button>
+                <!-- Cart button now lives in the top nav (next to Log Out) so it's in the
+                     same place on every page, not just here below the hero banner. -->
             </div>
         </div>
 
@@ -123,6 +124,7 @@
                                     </button>
                                 </div>
                                 <div id="upload-preview" style="display:none;align-items:center;gap:12px;flex:1;">
+                                    <button class="rx-x-btn" id="rx-x-btn" type="button" aria-label="Remove selected file" title="Remove file"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
                                     <img id="preview-img" class="file-preview" alt="prescription preview" />
                                     <div>
                                         <div id="preview-name" style="font-weight:700;font-size:14px;"></div>
@@ -131,11 +133,11 @@
                                             <button class="btn-ghost" id="view-ocr-btn" type="button">View OCR</button>
                                             <button class="btn" id="request-verification" type="button"
                                                 onclick="event.stopPropagation()">Request Verification</button>
+                                            <button class="btn-ghost rx-cancel-btn" id="rx-cancel-btn" type="button">Cancel</button>
                                         </div>
                                     </div>
                                 </div>
 
-                            </label>
                             </label>
                             <input id="rx-file" type="file" accept="image/*,application/pdf" capture="environment"
                                 aria-label="Upload prescription" style="display:none;" />
@@ -221,53 +223,14 @@
                             <div
                                 style="font-weight:700;font-size:15px;font-family:'Playfair Display',serif;color:var(--red);">
                                 Angel's Pharmacy</div>
-                            <div class="license">License No: PH-123456</div>
+                            <div class="license">License No: <span data-setting="license_no">PH-123456</span></div>
                         </div>
                         <span class="badge online">● Online</span>
                     </div>
                     <div class="divider"></div>
-                    <div style="font-weight:700;font-size:13px;margin-bottom:8px;">Pharmacist Chat</div>
-                    <div class="chat-box" id="chat-box" role="log" aria-live="polite">
-                        <div class="chat-msg">
-                            <div class="who them">Pharmacist</div>
-                            <div class="body">Hi! I'm a licensed pharmacist. Ask about dosage, drug interactions, or
-                                prescription queries.</div>
-                        </div>
-                    </div>
-                    <div class="chat-input">
-                        <input id="chat-input" aria-label="Message pharmacist"
-                            placeholder="e.g. Is this safe with Metformin?" />
-                        <button class="btn" id="chat-send">Send</button>
-                    </div>
-                    <div class="small" style="margin-top:8px;">Available Mon–Sat, 8:00 AM – 6:00 PM</div>
+                    <div class="small">Open Mon–Fri <span data-setting="hours_weekday">8:00 AM – 6:00 PM</span> · Sat <span data-setting="hours_saturday">8:00 AM – 12:00 PM</span> · <span data-setting="location">Valenzuela City</span></div>
                 </div>
 
-                <!-- CLICK & COLLECT
-                <div class="card">
-                    <h3 style="color:var(--red);margin-bottom:10px;">Click &amp; Collect</h3>
-                    <p class="small" style="margin-bottom:12px;">Choose your branch and pick up your order — no delivery
-                        fee.</p>
-                    <div style="display:flex;flex-direction:column;gap:8px;">
-                        <label
-                            style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;cursor:pointer;"
-                            id="branch-punturin">
-                            <input type="radio" name="branch" value="punturin" style="accent-color:var(--red);" />
-                            <div>
-                                <div style="font-weight:600;font-size:13px;">Punturin Branch</div>
-                                <div class="muted">Valenzuela City</div>
-                            </div>
-                        </label> 
-                        <label
-                            style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;cursor:pointer;"
-                            id="branch-malinta">
-                            <input type="radio" name="branch" value="malinta" style="accent-color:var(--red);" />
-                            <div>
-                                <div style="font-weight:600;font-size:13px;">Malinta Branch</div>
-                                <div class="muted">Valenzuela City</div>
-                            </div>
-                        </label>
-                    </div>
-                </div> -->
 
                 <!-- MY ORDERS -->
                 <div class="card">
@@ -313,11 +276,22 @@
         </footer>
     </div>
 
+    <!-- OCR result -->
+    <div class="ap-dialog-overlay" id="ocr-overlay" onclick="if (event.target === this) closeOcrDialog()">
+        <div class="ap-dialog ap-dialog-wide" role="dialog" aria-modal="true" aria-labelledby="ocr-title">
+            <button class="ap-dialog-close" type="button" onclick="closeOcrDialog()" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <h3 id="ocr-title">Prescription OCR</h3>
+            <div id="ocr-body"></div>
+        </div>
+    </div>
+
     <div class="toast" id="toast"></div>
 
-    <!-- backend.js handles: cart, chat, prescription upload preview, refills -->
+    <!-- backend.js handles: cart, refills. homepage.js handles: prescription upload + OCR -->
+    <script src="js/stock.js"></script>
     <script src="/js/backend.js" defer></script>
     <script src="/js/homepage.js"></script>
+    <script src="js/ui.js" defer></script>
 </body>
 
 </html>

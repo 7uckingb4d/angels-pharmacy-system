@@ -11,24 +11,62 @@ const state = {
     prescription: null,
     verificationState: "none",
     cart: [],
-    refills: [
-        { id: 101, name: "Metformin 500mg", lastRefill: "2026-02-26", price: 12.00 },
-    ],
+    refills: [],
 };
+
+/* ── CART PERSISTENCE ─────────────────────────────────────────
+   The cart used to live only in this in-memory `state.cart` array,
+   so it reset to empty every time the shopper navigated to a new
+   page (catalog → medicine detail → homepage, etc. are full page
+   loads, each with a fresh JS context). Persisting it in
+   sessionStorage lets the cart follow the shopper across pages and
+   survive a reload, while still clearing when the browser tab closes. */
+const CART_STORAGE_KEY = "ap_cart";
+
+function loadCart() {
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(CART_STORAGE_KEY) || "[]");
+        if (Array.isArray(saved)) state.cart = saved;
+    } catch { /* ignore corrupt storage */ }
+}
+
+function saveCart() {
+    try { sessionStorage.setItem(CART_STORAGE_KEY, JSON.stringify(state.cart)); } catch { /* storage full/unavailable */ }
+}
+
+/* catalog.js and medicine.js stash the item a logged-out shopper tried to
+   add under "ap_pending_cart" and send them to log in, but nothing ever
+   read it back afterwards — the item was silently lost even though the
+   shopper returns to the same page post-login. Add it now that a session
+   exists. */
+function consumePendingCart() {
+    try {
+        const raw = sessionStorage.getItem("ap_pending_cart");
+        if (!raw) return;
+        sessionStorage.removeItem("ap_pending_cart");
+        if (!window.Auth || !Auth.getSession()) return;
+        const pending = JSON.parse(raw);
+        if (!pending || !pending.id) return;
+        addToCart({
+            id: pending.id,
+            name: pending.name,
+            price: parseFloat(pending.price),
+            requiresRx: !!pending.requiresRx,
+            stock: null,
+        });
+    } catch { /* ignore corrupt storage */ }
+}
 
 /* ── BOOT ─────────────────────────────────────────────────── */
 document.addEventListener("DOMContentLoaded", () => {
     const yearEl = document.getElementById("year");
     if (yearEl) yearEl.textContent = "\u00A9 " + new Date().getFullYear();
 
-    if (document.getElementById("products")) setupProducts(productsData);
-    if (document.getElementById("site-search")) setupSearch();
-    if (document.getElementById("rx-file")) setupUpload();
-    if (document.getElementById("quick-refill")) setupQuickRefill();
-    if (document.getElementById("chat-send")) setupChat();
     if (document.getElementById("refills")) renderRefills();
 
     if (document.getElementById("cart-count")) {
+        loadCart();
+        consumePendingCart();
         createCartDrawer();
         updateCartUI();
         const cartBtn = document.getElementById("cart-btn");
@@ -58,131 +96,6 @@ function showToast(msg, duration = 3000) {
     t.textContent = msg;
     t.classList.add("show");
     setTimeout(() => t.classList.remove("show"), duration);
-}
-
-/* ── PRESCRIPTION UPLOAD ──────────────────────────────────── */
-
-function setupUpload() {
-    const rxFile = document.getElementById("rx-file");
-    const uploadPrompt = document.getElementById("upload-prompt");
-    const preview = document.getElementById("upload-preview");
-    const previewImg = document.getElementById("preview-img");
-    const previewName = document.getElementById("preview-name");
-    const previewTime = document.getElementById("preview-time");
-    const requestBtn = document.getElementById("request-verification");
-    const viewOcrBtn = document.getElementById("view-ocr-btn");
-
-    rxFile.addEventListener("change", (ev) => {
-        const f = ev.target.files && ev.target.files[0];
-        if (!f) return;
-        if (f.type.startsWith("image/")) {
-            const reader = new FileReader();
-            reader.onload = (e) => { previewImg.src = e.target.result; };
-            reader.readAsDataURL(f);
-        } else {
-            previewImg.src = "https://placehold.co/80x64/fde8eb/c0152a?text=PDF";
-        }
-        previewImg.alt = f.name;
-        previewName.textContent = f.name;
-        previewTime.textContent = "Uploaded " + new Date().toLocaleString("en-PH");
-        uploadPrompt.style.display = "none";
-        preview.style.display = "flex";
-        const parsed = simulateOCR(f.name);
-        state.prescription = { filename: f.name, parsed, uploadedAt: new Date().toISOString() };
-        setVerificationState("uploaded");
-    });
-
-    requestBtn.addEventListener("click", async () => {
-        if (!state.prescription) { showToast("Please upload a prescription first."); return; }
-
-        const rxFile = document.getElementById("rx-file");
-        const file = rxFile.files && rxFile.files[0];
-        if (!file) { showToast("Please upload a prescription file."); return; }
-
-        requestBtn.disabled = true;
-        requestBtn.textContent = "Requesting…";
-
-        try {
-            const formData = new FormData();
-            formData.append("prescription", file);
-            /*formData.append("branch_id", branchMap[state.selectedBranch || "punturin"]);*/
-
-            const token = sessionStorage.getItem("ap_access_token");
-            const headers = {};
-            if (token) headers["Authorization"] = `Bearer ${token}`;
-
-            const res = await fetch("/api/prescriptions", {
-                method: "POST",
-                headers,
-                body: formData,
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || "Upload failed.");
-
-            state.prescription.id = data.prescription_id;
-
-            setVerificationState("uploaded");
-            showToast("Prescription submitted! Awaiting pharmacist verification.");
-
-            const prescriptionId = data.prescription_id;
-            const pollInterval = setInterval(async () => {
-                try {
-                    const statusRes = await Auth.fetch('/prescriptions');
-                    const prescriptions = await statusRes.json();
-                    const current = prescriptions.find(p => p.prescription_id === prescriptionId);
-                    if (current) {
-                        if (current.status === 'verified') {
-                            state.prescription.status = 'verified';
-                            setVerificationState("verified");
-                            showToast("Prescription verified by pharmacist!");
-                            clearInterval(pollInterval);
-                        } else if (current.status === 'rejected') {
-                            showToast("Prescription rejected: " + (current.rejection_reason || "No reason given."));
-                            clearInterval(pollInterval);
-                        }
-                    }
-                } catch { }
-            }, 5000);
-        } catch (err) {
-            showToast("" + err.message);
-        } finally {
-            requestBtn.textContent = "Request Verification";
-            requestBtn.disabled = false;
-        }
-    });
-
-    viewOcrBtn.addEventListener("click", () => {
-        if (!state.prescription) { showToast("No OCR result available."); return; }
-        const p = state.prescription.parsed;
-        alert(
-            "OCR Result (simulated):\n\nMedicine: " + p.medicine +
-            "\nNote: " + p.note +
-            "\n\nIn production, replace with Tesseract.js or a server-side OCR service."
-        );
-    });
-}
-
-function simulateOCR(filename) {
-    const name = filename.toLowerCase();
-    for (const p of productsData) {
-        if (name.includes(p.name.split(" ")[0].toLowerCase()))
-            return { medicine: p.name, note: "Matched by filename heuristic" };
-    }
-    const pick = productsData[Math.floor(Math.random() * productsData.length)];
-    return { medicine: pick.name, note: "Fallback simulated match" };
-}
-
-function setVerificationState(s) {
-    state.verificationState = s;
-    const order = ["uploaded", "verified", "dispensed"];
-    const idx = order.indexOf(s);
-    order.forEach((st, i) => {
-        const li = document.getElementById("st-" + st);
-        const dot = document.getElementById("dot-" + st);
-        if (!li) return;
-        if (i <= idx) { li.style.opacity = "1"; if (dot) dot.classList.add("lit"); }
-        else { li.style.opacity = "0.4"; if (dot) dot.classList.remove("lit"); }
-    });
 }
 
 /* ── PRODUCTS ─────────────────────────────────────────────── */
@@ -280,14 +193,24 @@ function setupSearch() {
 /* ── CART STATE ───────────────────────────────────────────── */
 
 function addToCart(product) {
+    // Out-of-stock items are never added (stock comes from the product button).
+    if (product.stock !== undefined && product.stock !== null && product.stock <= 0) {
+        if (window.APStock) APStock.alert(product.name); else showToast(product.name + " is out of stock \u2014 not added to cart.");
+        return;
+    }
     const existing = state.cart.find((item) => item.id === product.id);
     if (existing) {
+        if (existing.stock != null && existing.qty >= existing.stock) {
+            if (window.APStock) APStock.alert(product.name, "Only " + existing.stock + " of " + product.name + " left in stock.");
+            return;
+        }
         existing.qty++;
     } else {
         state.cart.push({ ...product, qty: 1 });
     }
+    saveCart();
     updateCartUI();
-    showToast("\u2713 " + product.name + " added to cart.");
+    showToast("\u2713 " + product.name + " added to cart \u2014 in-store pick-up only.");
     const btn = document.getElementById("cart-btn");
     if (btn) btn.animate(
         [{ transform: "scale(1)" }, { transform: "scale(1.06)" }, { transform: "scale(1)" }],
@@ -343,6 +266,18 @@ function createCartDrawer() {
         "&#x2715;" +
         "</button>";
 
+    // Drag-and-drop removal zone — shown only while an item is being
+    // dragged, so dropping a cart item here removes it (an alternative to
+    // the ✕ button for anyone who prefers to drag items out).
+    const dropZone = document.createElement("div");
+    dropZone.id = "cart-drop-zone";
+    dropZone.textContent = "Drop here to remove";
+    dropZone.style.cssText =
+        "display:none;align-items:center;justify-content:center;gap:8px;" +
+        "margin:0 20px;padding:14px;border:2px dashed var(--red-mid);border-radius:12px;" +
+        "background:var(--red-light);color:var(--red);font-weight:700;font-size:13px;" +
+        "flex-shrink:0;transition:background 0.15s,border-color 0.15s;";
+
     // Scrollable items area
     const itemsEl = document.createElement("div");
     itemsEl.id = "cart-items";
@@ -369,15 +304,8 @@ function createCartDrawer() {
         "<span style=\"font-size:13px;color:var(--muted);\">Subtotal</span>" +
         "<span id=\"cart-subtotal\" style=\"font-weight:700;color:var(--red);font-size:16px;\"></span>" +
         "</div>" +
-        "<div style=\"margin-bottom:12px;\">" +
-        /*"<label style=\"font-size:12px;font-weight:600;color:var(--text-sub);display:block;margin-bottom:6px;\">Pick-up Branch</label>" +
-        "<select id=\"cart-branch\" " +
-        "style=\"width:100%;padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);" +
-        "font-family:inherit;font-size:13px;background:#fff;color:var(--text);\">" +
-            "<option value=\"\">Select a branch\u2026</option>" +
-        "<option value=\"punturin\">Punturin Branch</option>" +
-        "<option value=\"malinta\">Malinta Branch</option>" +
-        "</select>" +*/
+        "<div class=\"pickup-note\" style=\"margin-bottom:12px;\">" +
+        "<strong>In-store pick-up only.</strong> We don't offer delivery. Pick up and pay at Angel's Pharmacy, Valenzuela City." +
         "</div>" +
         "<button id=\"place-order-btn\" " +
         "style=\"width:100%;padding:12px;border-radius:10px;" +
@@ -387,10 +315,11 @@ function createCartDrawer() {
         "Place Order \u2192" +
         "</button>" +
         "<div style=\"text-align:center;margin-top:8px;font-size:11px;color:var(--muted);\">" +
-        "You'll receive an SMS/email when your order is ready." +
+        "We'll tell you when your order is ready for pick-up." +
         "</div>";
 
     drawer.appendChild(header);
+    drawer.appendChild(dropZone);
     drawer.appendChild(itemsEl);
     drawer.appendChild(emptyEl);
     drawer.appendChild(footerEl);
@@ -400,6 +329,32 @@ function createCartDrawer() {
     document.getElementById("cart-close").addEventListener("click", closeCart);
     document.getElementById("place-order-btn").addEventListener("click", placeOrder);
     drawer.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCart(); });
+
+    dropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropZone.style.background = "var(--red)";
+        dropZone.style.color = "#fff";
+    });
+    dropZone.addEventListener("dragleave", () => {
+        dropZone.style.background = "var(--red-light)";
+        dropZone.style.color = "var(--red)";
+    });
+    dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.style.background = "var(--red-light)";
+        dropZone.style.color = "var(--red)";
+        const id = e.dataTransfer.getData("text/plain");
+        if (!id) return;
+        const idx = state.cart.findIndex((x) => String(x.id) === id);
+        if (idx !== -1) {
+            const removed = state.cart[idx];
+            state.cart.splice(idx, 1);
+            saveCart();
+            updateCartUI();
+            renderCartDrawer();
+            showToast(escapeHtml(removed.name) + " removed from cart.");
+        }
+    });
 }
 
 function openCart() {
@@ -465,9 +420,10 @@ function renderCartDrawer() {
         const imgSrc = p.img || "https://placehold.co/64x52/fde8eb/c0152a?text=Rx";
 
         const el = document.createElement("div");
+        el.draggable = true;
         el.style.cssText =
             "display:flex;gap:12px;align-items:flex-start;" +
-            "padding:12px 0;border-bottom:1px solid var(--border);";
+            "padding:12px 0;border-bottom:1px solid var(--border);cursor:grab;transition:opacity 0.15s;";
         el.innerHTML =
             "<img src=\"" + imgSrc + "\" alt=\"" + escapeHtml(p.name) + "\" " +
             "style=\"width:64px;height:52px;object-fit:cover;border-radius:9px;" +
@@ -504,6 +460,7 @@ function renderCartDrawer() {
             } else {
                 state.cart.splice(state.cart.indexOf(item), 1);
             }
+            saveCart();
             updateCartUI();
             renderCartDrawer();
         });
@@ -511,15 +468,37 @@ function renderCartDrawer() {
         // qty increase
         el.querySelector("[data-inc]").addEventListener("click", () => {
             const item = state.cart.find((x) => x.id === p.id);
-            if (item) { item.qty++; updateCartUI(); renderCartDrawer(); }
+            if (!item) return;
+            if (item.stock != null && item.qty >= item.stock) {
+                if (window.APStock) APStock.alert(item.name, "Only " + item.stock + " of " + item.name + " left in stock.");
+                return;
+            }
+            item.qty++; saveCart(); updateCartUI(); renderCartDrawer();
         });
 
         // remove entirely
         el.querySelector("[data-remove]").addEventListener("click", () => {
             const idx = state.cart.findIndex((x) => x.id === p.id);
             if (idx !== -1) state.cart.splice(idx, 1);
+            saveCart();
             updateCartUI();
             renderCartDrawer();
+        });
+
+        // Drag to remove — mirrors the ✕ button above. dragstart puts the
+        // item id on the drag payload and reveals the drop zone; dragend
+        // always hides it again, whether or not the drop landed.
+        el.addEventListener("dragstart", (e) => {
+            e.dataTransfer.setData("text/plain", String(p.id));
+            e.dataTransfer.effectAllowed = "move";
+            el.style.opacity = "0.4";
+            const zone = document.getElementById("cart-drop-zone");
+            if (zone) zone.style.display = "flex";
+        });
+        el.addEventListener("dragend", () => {
+            el.style.opacity = "1";
+            const zone = document.getElementById("cart-drop-zone");
+            if (zone) zone.style.display = "none";
         });
 
         itemsEl.appendChild(el);
@@ -529,15 +508,6 @@ function renderCartDrawer() {
 }
 
 async function placeOrder() {
-    const branchMap = {
-        punturin: "12a814e2-f9b9-42a7-87a1-f5a66bfc5904",
-        malinta: "850afc97-c7d3-4cc9-b119-deedb07fd1ac"
-    };
-
-    const branchEl = document.getElementById("cart-branch");
-    const branch = branchEl ? branchEl.value : "";
-    if (branch) { showToast("Please select a pick-up branch."); return; }
-
     if (!state.cart.length) { showToast("Your cart is empty."); return; }
 
     // Check if cart has Rx items
@@ -563,8 +533,8 @@ async function placeOrder() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                /*branch_id: branchMap[branch] || branch,*/
                 prescription_id,
+                fulfillment: 'pickup',
                 items: state.cart.map(i => ({
                     medicine_id: i.id,
                     quantity: i.qty,
@@ -575,11 +545,11 @@ async function placeOrder() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Order failed.');
 
-        const branchName = branch === "punturin" ? "Punturin" : "Malinta";
         state.cart = [];
+        saveCart();
         updateCartUI();
         closeCart();
-        showToast("Order placed! Ready for pick-up at " + branchName + " Branch.", 4500);
+        showToast("Order " + (data.order_label || "") + " placed for in-store pick-up (no delivery). We'll tell you when it's ready.", 5500);
     } catch (err) {
         showToast("" + err.message);
     } finally {
@@ -647,61 +617,6 @@ function renderRefills() {
     });
 }
 
-/* ── PHARMACIST CHAT ──────────────────────────────────────── */
-
-function setupChat() {
-    const send = document.getElementById("chat-send");
-    const input = document.getElementById("chat-input");
-    if (!send || !input) return;
-
-    send.addEventListener("click", () => {
-        const text = input.value && input.value.trim();
-        if (!text) return;
-        appendChat("You", text, true);
-        input.value = "";
-        send.disabled = true;
-        setTimeout(() => {
-            appendChat("Pharmacist", generatePharmacistReply(text), false);
-            send.disabled = false;
-        }, 900);
-    });
-
-    input.addEventListener("keypress", (e) => {
-        if (e.key === "Enter") { send.click(); e.preventDefault(); }
-    });
-}
-
-function appendChat(who, text, isUser) {
-    const box = document.getElementById("chat-box");
-    if (!box) return;
-    const m = document.createElement("div");
-    m.className = "chat-msg";
-    m.innerHTML =
-        "<div class=\"who " + (isUser ? "" : "them") + "\">" + escapeHtml(who) + "</div>" +
-        "<div class=\"body\">" + escapeHtml(text) + "</div>";
-    box.appendChild(m);
-    box.scrollTop = box.scrollHeight;
-}
-
-function generatePharmacistReply(text) {
-    const t = text.toLowerCase();
-    if (t.includes("interaction") || t.includes("safe with") || t.includes("combine"))
-        return "Please list all the medicines you're currently taking and I'll check for interactions. This is informational \u2014 always confirm with your doctor.";
-    if (t.includes("metformin"))
-        return "Metformin is generally well-tolerated. Avoid combining with certain antivirals. Share your full medication list and I can check for you.";
-    if (t.includes("paracetamol") || t.includes("biogesic"))
-        return "Paracetamol is safe for most people at recommended doses (500mg every 4\u20136 hours). Do not exceed 4g per day. Avoid alcohol.";
-    if (t.includes("refill") || t.includes("repeat"))
-        return "You can set up a refill reminder through your account, or just click \u2018Refill Now\u2019 on your last order. Want me to help?";
-    if (t.includes("delivery") || t.includes("pick") || t.includes("collect"))
-        return "We currently offer Click & Collect at our Punturin and Malinta branches. Select your branch when checking out.";
-    if (t.includes("prescription") || t.includes("rx") || t.includes("upload"))
-        return "Upload a photo or PDF of your prescription using the upload box. I'll review it personally before your order is prepared.";
-    if (t.includes("gcash") || t.includes("maya") || t.includes("payment"))
-        return "We accept GCash, Maya, debit/credit cards, and cash payment in-store. Choose your payment method at checkout.";
-    return "Thank you for your question! I can help with dosage, interactions, or prescription queries. For urgent concerns, please visit our branch directly.";
-}
-
 /* ── NAV ──────────────────────────────────────────────────── */
 
 function initNav() {
@@ -748,11 +663,13 @@ function escapeHtml(s) {
 }
 
 window._addToCart = function (btn) {
+    const stock = btn.dataset.stock === undefined || btn.dataset.stock === '' ? null : Number(btn.dataset.stock);
     const product = {
         id: btn.dataset.id,
         name: btn.dataset.name,
         price: parseFloat(btn.dataset.price),
-        requiresRx: btn.dataset.rx === 'true'
+        requiresRx: btn.dataset.rx === 'true',
+        stock: Number.isFinite(stock) ? stock : null,
     };
     addToCart(product);
 };

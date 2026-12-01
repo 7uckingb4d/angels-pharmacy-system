@@ -433,6 +433,33 @@ color: #b45309;
 background: #fff3e0;
 }
 
+/* ── PRINT (receipt) ──────────────────────────────────────────────
+   Printing used to print the whole admin page (sidebar, topbar, and
+   whichever panel was open) behind the receipt. Since the receipt modal
+   is position:fixed, browsers repeat a fixed element on every printed
+   page — so with several pages of admin UI behind it, the receipt came
+   out printed more than once. This hides everything except the receipt
+   and makes it a normal single-page block instead of a fixed overlay. */
+@media print {
+  .admin-shell { display: none !important; }
+  .receipt-overlay {
+    position: static !important;
+    inset: auto !important;
+    background: none !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+  .receipt-modal {
+    box-shadow: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    border-radius: 0 !important;
+  }
+  .receipt-footer { display: none !important; }
+  .toast { display: none !important; }
+}
+
 .admin-panel {
 display: none;
 }

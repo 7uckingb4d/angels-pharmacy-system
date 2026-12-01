@@ -10,6 +10,10 @@
     <link rel="stylesheet" href="css/style.css" />
     <link rel="stylesheet" href="css/more-info.css" />
     <link rel="stylesheet" href="css/premium.css" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/mobile.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
 </head>
@@ -36,11 +40,6 @@
         </div>
     </nav>
 
-    <!-- BRAND BANNER -->
-    <div class="site-banner">
-        <img src="assets/banner.jpg" alt="Angel's Pharmacy Corporation - Ligtas na Gamot sa Presyong Abot na Abot" />
-    </div>
-
     <main class="wrap">
 
         <div class="page-banner">
@@ -59,9 +58,9 @@
             </details>
             <details>
                 <summary>How does Click &amp; Collect work?</summary>
-                <p>Browse medicines online, add them to your cart, and choose your preferred branch — either Punturin or
-                    Malinta. You'll receive a notification via SMS or email once your order is ready for pick-up. Simply
-                    visit the branch and present your order reference.</p>
+                <p>Browse medicines online and add them to your cart, then place your order. You'll receive a
+                    notification once your order is ready for pick-up. Simply visit our pharmacy in Valenzuela City and
+                    present your order reference.</p>
             </details>
             <details>
                 <summary>How long does order preparation take?</summary>
@@ -77,8 +76,7 @@
             </details>
             <details>
                 <summary>What payment methods are accepted?</summary>
-                <p>We accept GCash, Maya, bank transfer, and debit/credit card payments. Cash payment is also accepted
-                    in-store upon pick-up.</p>
+                <p>We accept cash payment only, paid in-store when you pick up your order.</p>
             </details>
             <details>
                 <summary>Can I get medicine delivered to my home?</summary>
@@ -92,29 +90,7 @@
             </details>
         </div>
 
-        <!-- PAYMENT METHODS -->
-        <!-- <div class="card">
-            <h2>Payment Methods</h2>
-            <div
-                style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-top:6px;">
-                <div class="payment-card">
-                    <div class="name">GCash</div>
-                    <div class="type">Mobile wallet</div>
-                </div>
-                <div class="payment-card">
-                    <div class="name">Maya</div>
-                    <div class="type">Mobile wallet</div>
-                </div>
-                <div class="payment-card">
-                    <div class="name">Debit / Credit Card</div>
-                    <div class="type">Visa &amp; Mastercard</div>
-                </div>
-                <div class="payment-card">
-                    <div class="name">Cash</div>
-                    <div class="type">Pay in-store</div>
-                </div>
-            </div>
-        </div> -->
+        <!-- Payment Methods card removed — cash is the only accepted payment, already covered in the FAQ above. -->
 
         <!-- PICK-UP POLICY -->
         <div class="card">
@@ -194,8 +170,8 @@
         <a href="contact.html">Contact Us</a>
     </footer>
 
-    <script src="backend.js" defer></script>
     <script src="js/more-info.js"></script>
+    <script src="js/ui.js" defer></script>
 </body>
 
 </html>

@@ -15,9 +15,10 @@
   "type": "module",
   "main": "server.js",
   "scripts": {
-    "start": "node --env-file=.env server.js",
-    "debug": "node --env-file=.env server.js",
-    "inspect": "node --env-file=.env --inspect server.js"
+    "start": "node server.js",
+    "dev": "node --env-file-if-exists=.env server.js",
+    "debug": "node --env-file-if-exists=.env --inspect server.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.2",
@@ -30,5 +31,8 @@
   "devDependencies": {
     "@postgres-language-server/cli": "^0.28.0",
     "supabase": "^2.120.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

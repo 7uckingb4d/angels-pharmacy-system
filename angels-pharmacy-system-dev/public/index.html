@@ -14,6 +14,10 @@
     <link rel="stylesheet" href="css/style.css" />
     <script src="js/auth.js"></script>
     <link rel="stylesheet" href="css/premium.css" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/mobile.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
 </head>
@@ -44,11 +48,6 @@
         </div>
     </nav>
 
-    <!-- BRAND BANNER -->
-    <div class="site-banner">
-        <img src="assets/banner.jpg" alt="Angel's Pharmacy Corporation - Ligtas na Gamot sa Presyong Abot na Abot" />
-    </div>
-
     <!-- HERO -->
     <section class="hero-lp">
         <div class="hero-pill"><span></span> Now serving Valenzuela City</div>
@@ -65,7 +64,6 @@
             <span class="hero-badge">Real-time Stock</span>
             <span class="hero-badge">Click &amp; Collect</span>
             <span class="hero-badge">DOH Compliant</span>
-            <!-- <span class="hero-badge">GCash / Maya / Card</span> -->
         </div>
     </section>
 
@@ -73,11 +71,8 @@
     <div class="trust-bar">
         <div class="trust-track">
             <div class="trust-item">
-                DOH Licensed — PH-123456
+                DOH Licensed — <span data-setting="license_no">PH-123456</span>
             </div>
-            <!-- <div class="trust-item">
-                2 Branches in Valenzuela City
-            </div> -->
             <div class="trust-item">
                 100% Pharmacist-Verified Orders
             </div>
@@ -87,16 +82,11 @@
             <div class="trust-item">
                 &lt;1 Day Order Preparation
             </div>
-            <!-- <div class="trust-item">
-                GCash, Maya &amp; Card Accepted
-            </div> -->
+
             <!-- duplicate for seamless loop -->
             <div class="trust-item">
-                DOH Licensed — PH-123456
+                DOH Licensed — <span data-setting="license_no">PH-123456</span>
             </div>
-            <!-- <div class="trust-item">
-                2 Branches in Valenzuela City
-            </div> -->
             <div class="trust-item">
                 100% Pharmacist-Verified Orders
             </div>
@@ -106,9 +96,7 @@
             <div class="trust-item">
                 &lt;1 Day Order Preparation
             </div>
-            <!-- <div class="trust-item">
-                GCash, Maya &amp; Card Accepted
-            </div> -->
+
         </div>
     </div>
 
@@ -133,12 +121,12 @@
                 </div>
                 <div class="feature-card reveal reveal-d2">
                     <h3>Real-time Medicine Catalogue</h3>
-                    <p>Browse live stock across both branches. Filter by same-day availability, Rx/OTC, and find generic
+                    <p>Browse live stock in real time. Filter by same-day availability, Rx/OTC, and find generic
                         substitutes instantly.</p>
                 </div>
                 <div class="feature-card reveal reveal-d3">
                     <h3>Click &amp; Collect</h3>
-                    <p>Order online and pick up at our Punturin or Malinta branch. No delivery fee, no waiting in line.
+                    <p>Order online and pick up at our pharmacy in Valenzuela City. No delivery fee, no waiting in line.
                     </p>
                 </div>
                 <div class="feature-card reveal reveal-d1">
@@ -147,16 +135,11 @@
                         essentials.</p>
                 </div>
                 <div class="feature-card reveal reveal-d2">
-                    <h3>Pharmacist Chat</h3>
-                    <p>Ask about dosage, drug interactions, or prescription queries directly through live chat — staffed
-                        by a real
-                        licensed pharmacist.</p>
+                    <h3>Live Order Tracking</h3>
+                    <p>See the moment your order is confirmed, ready, and completed — right from your account, no
+                        need to call.</p>
                 </div>
-                <!-- <div class="feature-card reveal reveal-d3">
-                    <h3>GCash, Maya &amp; Card</h3>
-                    <p>Pay conveniently with GCash, Maya, debit/credit card, or cash in-store upon pick-up. Your choice.
-                    </p>
-                </div> -->
+
             </div>
         </div>
     </section>
@@ -189,7 +172,7 @@
                 </div>
                 <div class="step-lp reveal reveal-d4">
                     <div class="snum">4</div>
-                    <h4>Pick Up at Your Branch</h4>
+                    <h4>Pick Up Your Order</h4>
                     <p>Get notified via SMS/email when your order is ready. Come in and collect!</p>
                 </div>
             </div>
@@ -205,8 +188,8 @@
             </div>
             <div class="stats-row reveal">
                 <div class="stat-card">
-                    <div class="stat-num">2</div>
-                    <div class="stat-label">Branch Locations</div>
+                    <div class="stat-num">Mon–Sat</div>
+                    <div class="stat-label">Open for Pick-up</div>
                 </div>
                 <div class="stat-card">
                     <div class="stat-num">100%</div>
@@ -262,16 +245,15 @@
                     <a href="more-info.html">Terms of Service</a>
                 </div>
                 <div class="footer-col">
-                    <h5>Branches</h5>
-                    <a href="contact.html">Punturin Branch</a>
-                    <a href="contact.html">Malinta Branch</a>
-                    <a href="contact.html" style="color:rgba(255,255,255,0.28);font-size:12px;">Valenzuela City</a>
+                    <h5>Visit Us</h5>
+                    <a href="contact.html">Valenzuela City</a>
+                    <a href="contact.html">Mon–Fri 8 AM–6 PM</a>
+                    <a href="contact.html">Sat 8 AM–12 PM</a>
                 </div>
             </div>
             <div class="footer-divider"></div>
-            <p class="footer-copy">© <span id="yr"></span> Angel's Pharmacy — License No: PH-123456 &nbsp;·&nbsp;
-                Punturin
-                &amp; Malinta, Valenzuela City</p>
+            <p class="footer-copy">© <span id="yr"></span> Angel's Pharmacy — License No: <span data-setting="license_no">PH-123456</span> &nbsp;·&nbsp;
+                Valenzuela City</p>
         </div>
     </footer>
 
@@ -350,6 +332,7 @@
 
     <script src="js/index.js"></script>
     <script src="js/loginsignup_handle.js"></script>
+    <script src="js/ui.js" defer></script>
 </body>
 
 </html>

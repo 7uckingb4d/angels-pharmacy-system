@@ -1,6 +1,14 @@
 const API = '';
 let allMedicines = [];
 let activeCategory = '';
+/* Staff accounts (admin/pharmacist/counter) should never browse as a
+   customer — same gap fixed on homepage.html. Catalog doesn't require
+   login to view, so only redirect when a staff account happens to be
+   signed in. */
+(function () {
+    const session = Auth.getSession();
+    if (session && Auth.isStaff(session.role)) window.location.replace('admin.html');
+})();
 
 /* ── On load ── */
 document.getElementById('year').textContent = new Date().getFullYear();
@@ -11,15 +19,12 @@ if (logoImg) {
     logoImg.onerror = () => { logoImg.style.display = 'none'; };
 }
 
-const toggle = document.querySelector('.nav-toggle');
-const menu = document.getElementById('nav-menu');
-if (toggle && menu) {
-    toggle.addEventListener('click', () => {
-        const open = !menu.hidden;
-        menu.hidden = open;
-        toggle.setAttribute('aria-expanded', String(!open));
-    });
-}
+/* Hamburger menu toggle is handled by backend.js's initNav() (loaded on this
+   page for the shared cart system). A second click handler was previously
+   attached here too, which fought with initNav()'s own toggle on every
+   click and made the menu appear broken (opens then immediately closes).
+   Removed to avoid the double-binding — initNav() is now the single
+   source of truth. */
 
 /* ── Nav auth state ── */
 function renderNavAuth() {
@@ -29,7 +34,8 @@ function renderNavAuth() {
         const initial = (session.full_name || session.email).charAt(0).toUpperCase();
         navAuth.innerHTML = `
       <div style="width:32px;height:32px;border-radius:99px;background:linear-gradient(135deg,var(--red),var(--red-dark));color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;">${initial}</div>
-      <a href="${['admin', 'pharmacist'].includes(session.role) ? 'admin.html' : 'homepage.html'}" class="btn" style="font-size:12px;padding:7px 14px;">My Account</a>
+      <a href="profile.html" class="btn-ghost" style="font-size:12px;padding:7px 14px;">Profile</a>
+      <a href="${Auth.homeFor(session)}" class="btn" style="font-size:12px;padding:7px 14px;">My Account</a>
     `;
     } else {
         navAuth.innerHTML = `
@@ -89,9 +95,12 @@ function renderMedicines(list) {
     }
 
     grid.innerHTML = list.map(med => {
-        const stockBadge = med.same_day_available
-            ? '<span class="stock-badge in-stock">● In Stock</span>'
-            : '<span class="stock-badge low-stock">Next Day</span>';
+        const out = window.APStock ? APStock.isOut(med) : false;
+        const stockBadge = out
+            ? '<span class="stock-badge out-of-stock">Out of Stock</span>'
+            : med.same_day_available
+                ? '<span class="stock-badge in-stock">● In Stock</span>'
+                : '<span class="stock-badge low-stock">Next Day</span>';
 
         const typeBadge = med.requires_rx
             ? '<span class="badge rx">Rx</span>'
@@ -102,7 +111,7 @@ function renderMedicines(list) {
             : `<div class="med-img-placeholder"></div>`;
 
         return `
-      <div class="med-card">
+      <div class="med-card ${out ? 'is-out' : ''}">
         ${img}
         <div class="med-body">
           <div class="med-badges">
@@ -116,8 +125,8 @@ function renderMedicines(list) {
         </div>
         <div class="med-actions">
           <a href="medicine.html?id=${med.medicine_id}" class="btn-ghost med-actions">View Details</a>
-          <button class="btn" onclick="handleAddToCart('${med.medicine_id}', '${esc(med.name)}', ${med.unit_price}, ${med.requires_rx})">
-            Add to Cart
+          <button class="btn ${out ? 'is-out-of-stock' : ''}" onclick="handleAddToCart('${med.medicine_id}', '${esc(med.name)}', ${med.unit_price}, ${med.requires_rx})">
+            ${out ? 'Out of Stock' : 'Add to Cart'}
           </button>
         </div>
       </div>
@@ -160,6 +169,9 @@ document.getElementById('search-input').addEventListener('input', () => {
 
 /* ── Add to Cart — requires login ── */
 function handleAddToCart(id, name, price, requiresRx) {
+    // Out-of-stock medicines can't be added to the cart.
+    const med = allMedicines.find(m => m.medicine_id === id);
+    if (med && window.APStock && APStock.isOut(med)) { APStock.alert(med.name); return; }
     const session = Auth.getSession();
     if (!session) {
         /* Save intended action and show login prompt */

@@ -1,6 +1,15 @@
 const API = '';
 let _medicine = null;
 
+/* Staff accounts (admin/pharmacist/counter) should never browse as a
+   customer — same gap fixed on homepage.html. Medicine detail doesn't
+   require login to view, so only redirect when a staff account happens
+   to be signed in. */
+(function () {
+    const session = Auth.getSession();
+    if (session && Auth.isStaff(session.role)) window.location.replace('admin.html');
+})();
+
 document.getElementById('year').textContent = new Date().getFullYear();
 
 const logoImg = document.getElementById('logo-img');
@@ -9,15 +18,12 @@ if (logoImg) {
     logoImg.onerror = () => { logoImg.style.display = 'none'; };
 }
 
-const toggle = document.querySelector('.nav-toggle');
-const menu = document.getElementById('nav-menu');
-if (toggle && menu) {
-    toggle.addEventListener('click', () => {
-        const open = !menu.hidden;
-        menu.hidden = open;
-        toggle.setAttribute('aria-expanded', String(!open));
-    });
-}
+/* Hamburger menu toggle is handled by backend.js's initNav() (loaded on this
+   page for the shared cart system). A second click handler was previously
+   attached here too, which fought with initNav()'s own toggle on every
+   click and made the menu appear broken (opens then immediately closes).
+   Removed to avoid the double-binding — initNav() is now the single
+   source of truth. */
 
 /* ── Nav auth ── */
 function renderNavAuth() {
@@ -27,7 +33,8 @@ function renderNavAuth() {
         const initial = (session.full_name || session.email).charAt(0).toUpperCase();
         navAuth.innerHTML = `
       <div style="width:32px;height:32px;border-radius:99px;background:linear-gradient(135deg,var(--red),var(--red-dark));color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;">${initial}</div>
-      <a href="${['admin', 'pharmacist'].includes(session.role) ? 'admin.html' : 'homepage.html'}" class="btn" style="font-size:12px;padding:7px 14px;">My Account</a>
+      <a href="profile.html" class="btn-ghost" style="font-size:12px;padding:7px 14px;">Profile</a>
+      <a href="${Auth.homeFor(session)}" class="btn" style="font-size:12px;padding:7px 14px;">My Account</a>
     `;
     } else {
         navAuth.innerHTML = `
@@ -78,9 +85,12 @@ function renderDetail(med) {
         ? '<span class="badge rx">Rx — Prescription Required</span>'
         : '<span class="badge otc">OTC — No Prescription Needed</span>';
 
-    const stockBadge = med.same_day_available
-        ? '<span class="badge safe">Same-day Available</span>'
-        : '<span class="badge" style="background:#fff3e0;color:#b45309;">Next Business Day</span>';
+    const out = window.APStock ? APStock.isOut(med) : false;
+    const stockBadge = out
+        ? '<span class="badge out-stock">Out of Stock</span>'
+        : med.same_day_available
+            ? '<span class="badge safe">Same-day Available</span>'
+            : '<span class="badge" style="background:#fff3e0;color:#b45309;">Next Business Day</span>';
 
     const rxNotice = med.requires_rx ? `
     <div class="rx-notice">
@@ -103,7 +113,7 @@ function renderDetail(med) {
           <div class="detail-price">₱${parseFloat(med.unit_price).toFixed(2)}</div>
           ${rxNotice}
           <div class="detail-actions" style="margin-top:${med.requires_rx ? '16px' : '0'};">
-            <button class="btn" onclick="handleAddToCart()">Add to Cart</button>
+            <button class="btn ${out ? 'is-out-of-stock' : ''}" onclick="handleAddToCart()">${out ? 'Out of Stock' : 'Add to Cart'}</button>
             <a href="catalog.html" class="btn-ghost">Back to Catalog</a>
           </div>
         </div>
@@ -121,7 +131,7 @@ function renderDetail(med) {
           </div>
           <div class="detail-row">
             <span class="label">Availability</span>
-            <span class="value">${med.same_day_available ? 'Same-day pick-up' : 'Next business day'}</span>
+            <span class="value">${out ? 'Out of stock' : med.same_day_available ? 'Same-day pick-up' : 'Next business day'}</span>
           </div>
           <div class="detail-row">
             <span class="label">Supplier Verified</span>
@@ -140,12 +150,9 @@ function renderDetail(med) {
 
         <div class="detail-card">
           <h3>Pick-up Information</h3>
+          <div class="pickup-note" style="margin:6px 0 10px;">In-store pick-up only — we don't offer delivery.</div>
           <div class="detail-row">
-            <span class="label">Punturin Branch</span>
-            <span class="value">Valenzuela City</span>
-          </div>
-          <div class="detail-row">
-            <span class="label">Malinta Branch</span>
+            <span class="label">Location</span>
             <span class="value">Valenzuela City</span>
           </div>
           <div class="detail-row">
@@ -164,6 +171,8 @@ function renderDetail(med) {
 
 /* ── Add to Cart — requires login ── */
 function handleAddToCart() {
+    // Out-of-stock medicines can't be added to the cart.
+    if (_medicine && window.APStock && APStock.isOut(_medicine)) { APStock.alert(_medicine.name); return; }
     const session = Auth.getSession();
     if (!session) {
         const currentPage = `medicine.html?id=${new URLSearchParams(window.location.search).get('id')}`;
@@ -185,7 +194,14 @@ function handleAddToCart() {
         document.getElementById('login-prompt').classList.add('open');
         return;
     }
-    showToast(`${_medicine?.name || 'Medicine'} added to cart!`);
+    /* Logged in — add to the real cart via backend.js, same path catalog.js
+       uses. Previously this just showed a success toast without actually
+       adding anything, so items "added" here never appeared in the cart. */
+    if (window._addToCart && _medicine) {
+        window._addToCart({ dataset: { id: _medicine.medicine_id, name: _medicine.name, price: _medicine.unit_price, rx: _medicine.requires_rx } });
+    } else {
+        showToast(`${_medicine?.name || 'Medicine'} added to cart! In-store pick-up only.`);
+    }
 }
 
 function closeLoginPrompt() { document.getElementById('login-prompt').classList.remove('open'); }
