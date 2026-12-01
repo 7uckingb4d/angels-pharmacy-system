@@ -2,18 +2,24 @@
 <html lang="en">
 
 <head>
-    <!-- Staff accounts should never see this customer page, not even for a
-         split second. Medicine detail is public (no login required), so
-         only redirect when a staff account happens to be signed in —
-         checked here, synchronously, before anything paints. -->
+    <!-- Staff accounts should never see this customer page, not even for
+         the smallest possible window. Medicine detail is public (no login
+         required), so only redirect when a staff account happens to be
+         signed in. A redirect alone can still let a frame or two paint
+         before it takes effect, so — same as admin.html's own guard — the
+         whole page is hidden by default and only revealed once this
+         script has confirmed the signed-in user is NOT staff (or there is
+         none, since this page needs no login). -->
+    <style id="ap-cust-guard">html { visibility: hidden !important; }</style>
     <script>
         (function () {
             try {
                 var user = JSON.parse(localStorage.getItem('ap_user') || 'null');
                 var role = String((user && user.role) || '').toLowerCase();
                 var staff = ['admin', 'owner', 'administrator', 'pharmacist', 'counter'];
-                if (staff.indexOf(role) !== -1) location.replace('admin.html');
-            } catch (e) { /* fall through to the normal page load */ }
+                if (staff.indexOf(role) !== -1) { location.replace('admin.html'); return; }
+            } catch (e) { /* fall through to reveal the normal page */ }
+            document.getElementById('ap-cust-guard')?.remove();
         })();
     </script>
     <meta charset="utf-8" />
