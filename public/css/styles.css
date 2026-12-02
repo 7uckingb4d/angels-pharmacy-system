@@ -812,11 +812,6 @@
   align-items: center;
   justify-content: center;
   padding: 20px;
-  /* When the modal grows taller than the viewport (e.g. an error message
-     pushes its height up on a short window), it had no way to scroll and
-     just overflowed past the top/bottom of the screen. Let the overlay
-     itself scroll so the whole modal is always reachable. */
-  overflow-y: auto;
 }
 
 .modal-overlay.open {
@@ -832,9 +827,13 @@
   position: relative;
   box-shadow: 0 32px 80px rgba(192, 21, 42, 0.22), 0 8px 24px rgba(0, 0, 0, 0.12);
   animation: popIn .3s var(--ease-spring) both;
-  /* Paired with .modal-overlay's overflow-y: auto — keeps a safe gap top
-     and bottom so the modal never touches the very edge of the scrolled
-     viewport, however tall it grows. */
+  /* The logo/title/tabs were scrolling away along with the form fields
+     (scrolling the whole overlay), so on a short window you could lose
+     the tabs and close button off-screen while filling in Sign Up. Now
+     only the form content below the tabs scrolls — the header stays put. */
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 40px);
   margin: 20px auto;
 }
 
@@ -989,6 +988,14 @@
 
 .panel.active {
   display: block;
+  /* Scrolls on its own, inside the fixed-height .modal, while the logo,
+     title, and Log In/Sign Up tabs above it stay put. Negative side
+     margins pull the thin scrollbar flush to the modal's own padding
+     instead of floating awkwardly inside it. */
+  overflow-y: auto;
+  max-height: calc(100vh - 320px);
+  margin: 0 -8px;
+  padding: 0 8px;
 }
 
 /* ── SCROLL REVEAL ──────────────────── */

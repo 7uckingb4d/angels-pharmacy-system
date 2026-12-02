@@ -954,26 +954,35 @@ min-width: 20px;
 text-align: center;
 }
 
-.pos-totals-block {
-background: var(--off-white);
-border: 1.5px solid var(--border);
-border-radius: 12px;
-padding: 12px;
-margin-bottom: 12px;
-}
-.pos-totals-block .settings-toggle { background: #fff; }
-
-/* Compact variant for the two toggles in the POS cart footer (Senior/PWD
-   discount, walk-in verification) — the full .settings-toggle padding/
-   font-size made the already-tight cart footer feel even more cramped. */
-.pos-cart-footer .settings-toggle {
-padding: 10px;
+/* Compact single-line checkbox row for Senior/PWD discount and walk-in
+   verification — replaces the old boxed .settings-toggle card (icon +
+   bold title + description paragraph), which was tall enough to push the
+   item list up and make items look hidden/covered in a short cart panel.
+   The description now lives in the title="" tooltip instead of on-screen. */
+.pos-senior-compact {
+display: flex;
+align-items: center;
 gap: 8px;
-margin-bottom: 10px !important;
+padding: 8px 10px;
+border: 1.5px solid var(--border);
+border-radius: 9px;
+cursor: pointer;
+font-size: 12.5px;
+font-weight: 700;
+color: var(--text);
+margin-bottom: 8px;
 }
-.pos-cart-footer .settings-toggle strong { font-size: 12.5px; }
-.pos-cart-footer .settings-toggle small { font-size: 11px; }
-.pos-cart-footer .settings-toggle input { width: 17px; height: 17px; }
+.pos-senior-compact input { width: 16px; height: 16px; accent-color: var(--red); flex-shrink: 0; }
+
+/* Subtotal/discount lines above TOTAL — thinner than a normal .pos-total
+   row since they're secondary detail, not the headline number. */
+.pos-total-sub {
+font-size: 12px !important;
+color: var(--muted);
+margin-bottom: 4px !important;
+padding-top: 0 !important;
+}
+.pos-total-discount { color: var(--red) !important; }
 
 .pos-cart-footer {
 padding: 14px 18px;
