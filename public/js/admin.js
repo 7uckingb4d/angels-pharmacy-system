@@ -114,6 +114,11 @@ async function start() {
         window.location.replace('homepage.html');
         return;
     }
+    // No session timeout at all before this — a signed-in staff session
+    // (admin/pharmacist/counter) stayed logged in indefinitely, which
+    // matters even more on a shared counter computer. Auto-logs out after
+    // 15 minutes idle.
+    Auth.startIdleTimeout();
     // Confirmed staff by the server — show the page (hidden until now, see the <head> guard).
     document.getElementById('ap-guard')?.remove();
 

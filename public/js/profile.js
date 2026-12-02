@@ -13,6 +13,10 @@ async function start() {
         return;
     }
 
+    // No session timeout at all before this — a signed-in customer stayed
+    // logged in indefinitely. Auto-logs out after 15 minutes idle.
+    Auth.startIdleTimeout();
+
     populateNav(_profileUser);
     populateForm(_profileUser);
     loadOrderHistory();

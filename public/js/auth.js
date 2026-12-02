@@ -231,6 +231,61 @@ const Auth = (() => {
         return user;
     }
 
+    /* ── IDLE SESSION TIMEOUT ──────────────────────────────────────── */
+
+    /* There was no session timeout at all — the refresh token in
+       localStorage kept a signed-in session alive indefinitely, even on a
+       shared/public computer left unattended. Starts a timer that logs the
+       user out after a period of no mouse/keyboard/touch/scroll activity,
+       with a warning shortly before it fires so an active-but-idle reader
+       (e.g. reading a long page) can keep their session by just moving the
+       mouse. Call once per page, right after requireAuth()/requireAdmin()
+       confirms a session exists. */
+    const IDLE_TIMEOUT_MS = 15 * 60 * 1000;      // log out after 15 min of no activity
+    const IDLE_WARNING_MS = 60 * 1000;           // warn 60s before that
+    let _idleTimer = null;
+    let _idleWarnTimer = null;
+    let _idleWarned = false;
+
+    function dismissIdleWarning() {
+        const el = document.getElementById('ap-idle-warning');
+        if (el) el.remove();
+        _idleWarned = false;
+    }
+
+    function showIdleWarning() {
+        _idleWarned = true;
+        if (document.getElementById('ap-idle-warning')) return;
+        const el = document.createElement('div');
+        el.id = 'ap-idle-warning';
+        el.setAttribute('role', 'alert');
+        el.style.cssText =
+            'position:fixed;bottom:20px;right:20px;z-index:9999;max-width:320px;' +
+            'background:#1a0508;color:#fff;padding:14px 18px;border-radius:12px;' +
+            'font-family:inherit;font-size:13px;box-shadow:0 12px 32px rgba(0,0,0,.35);';
+        el.textContent = "You've been inactive for a while. You'll be signed out in 60 seconds unless you move or click.";
+        document.body.appendChild(el);
+    }
+
+    function resetIdleTimer() {
+        dismissIdleWarning();
+        clearTimeout(_idleWarnTimer);
+        clearTimeout(_idleTimer);
+        _idleWarnTimer = setTimeout(showIdleWarning, IDLE_TIMEOUT_MS - IDLE_WARNING_MS);
+        _idleTimer = setTimeout(() => {
+            dismissIdleWarning();
+            logOut();
+        }, IDLE_TIMEOUT_MS);
+    }
+
+    function startIdleTimeout() {
+        if (!getAccessToken()) return; // no session to protect
+        ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'].forEach((evt) => {
+            document.addEventListener(evt, resetIdleTimer, { passive: true });
+        });
+        resetIdleTimer();
+    }
+
     /* ── API FETCH (exported for other modules) ────────────────────── */
     /* Use this in homepage.js, admin.js etc. to make authenticated API calls:
        const res = await Auth.fetch('/medicines');
@@ -244,6 +299,7 @@ const Auth = (() => {
         getSession,
         requireAuth,
         requireAdmin,
+        startIdleTimeout,
         normalizeRole,
         isAdmin,
         isPharmacy,

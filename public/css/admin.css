@@ -1070,6 +1070,10 @@ background: rgba(0, 0, 0, 0.5);
 align-items: center;
 justify-content: center;
 padding: 20px;
+/* A receipt with several items + the VAT/senior-discount breakdown could
+   grow taller than the viewport with no way to scroll, so it just
+   overflowed off-screen on a short window — same fix as the login modal. */
+overflow-y: auto;
 }
 
 .receipt-overlay.open {
@@ -1083,6 +1087,13 @@ padding: 0;
 width: min(400px, 95vw);
 box-shadow: var(--shadow-lg);
 overflow: hidden;
+/* Keeps the header and footer (Close/Print buttons) always visible,
+   while only the itemized body scrolls when the receipt is taller than
+   the viewport (several items + VAT/discount breakdown). */
+display: flex;
+flex-direction: column;
+max-height: 90vh;
+margin: auto;
 }
 
 .receipt-header {
@@ -1090,6 +1101,7 @@ background: var(--red-deeper);
 padding: 24px;
 text-align: center;
 color: white;
+flex-shrink: 0;
 }
 
 .receipt-header h3 {
@@ -1106,6 +1118,11 @@ opacity: 0.8;
 
 .receipt-body {
 padding: 20px 24px;
+/* Scrolls on its own while the header stays fixed and the Close/Print
+   buttons below stay anchored at the bottom of the modal. */
+overflow-y: auto;
+flex: 1;
+min-height: 0;
 }
 
 .receipt-row {
@@ -1133,6 +1150,7 @@ color: var(--red);
 padding: 0 24px 24px;
 display: flex;
 gap: 10px;
+flex-shrink: 0;
 }
 
 @media (max-width: 600px) {
