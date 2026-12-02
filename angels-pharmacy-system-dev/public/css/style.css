@@ -67,6 +67,11 @@ body {
     height: 5px;
 }
 
+/* Firefox doesn't support ::-webkit-scrollbar — without this it falls back
+   to the default thick gray scrollbar, which looked out of place next to
+   the thin styled one everywhere else (e.g. inside the signup modal). */
+* { scrollbar-width: thin; scrollbar-color: var(--red) transparent; }
+
 ::-webkit-scrollbar-track {
     background: transparent;
 }
@@ -834,6 +839,12 @@ p:last-child {
     border-color: var(--red);
     background: #fde8eb;
     box-shadow: 0 0 0 4px rgba(192, 21, 42, 0.08);
+}
+/* Visual feedback while actively dragging a file over the drop zone. */
+.upload-area.is-dragover {
+    border-color: var(--red);
+    background: #fde8eb;
+    box-shadow: 0 0 0 4px rgba(192, 21, 42, 0.16);
 }
 
 .upload-area input[type=file] {

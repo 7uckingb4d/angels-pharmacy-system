@@ -677,7 +677,10 @@ async function processSale() {
         return;
     }
 
-
+    // This was missing entirely — processSale() referenced `btn` below
+    // without ever declaring it, so clicking Confirm Order crashed
+    // silently (ReferenceError) before the order could even be sent.
+    const btn = document.getElementById('pos-process-btn');
     btn.disabled = true; btn.textContent = 'Placing order…';
 
     try {

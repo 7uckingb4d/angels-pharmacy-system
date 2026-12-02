@@ -803,7 +803,9 @@ margin-top: 2px;
 
 .pos-shell {
 display: grid;
-grid-template-columns: 1fr 340px;
+/* Cart was too narrow (340px) to comfortably fit items + discount +
+   verification + total + button without everything feeling cramped. */
+grid-template-columns: 1fr 420px;
 gap: 20px;
 min-height: calc(100vh - 108px);
 }
@@ -892,6 +894,10 @@ color: var(--text);
 
 .pos-cart-items {
 flex: 1;
+/* Without this, a flex child can refuse to shrink below its content size,
+   pushing the footer (discount, verification, total, button) off-screen
+   instead of letting the items list scroll and the footer stay put. */
+min-height: 0;
 overflow-y: auto;
 padding: 10px 18px;
 }
@@ -948,9 +954,48 @@ min-width: 20px;
 text-align: center;
 }
 
+/* Compact single-line checkbox row for Senior/PWD discount and walk-in
+   verification — replaces the old boxed .settings-toggle card (icon +
+   bold title + description paragraph), which was tall enough to push the
+   item list up and make items look hidden/covered in a short cart panel.
+   The description now lives in the title="" tooltip instead of on-screen. */
+.pos-senior-compact {
+display: flex;
+align-items: center;
+gap: 8px;
+padding: 8px 10px;
+border: 1.5px solid var(--border);
+border-radius: 9px;
+cursor: pointer;
+font-size: 12.5px;
+font-weight: 700;
+color: var(--text);
+margin-bottom: 8px;
+}
+.pos-senior-compact input { width: 16px; height: 16px; accent-color: var(--red); flex-shrink: 0; }
+
+/* Subtotal/discount lines above TOTAL — thinner than a normal .pos-total
+   row since they're secondary detail, not the headline number. */
+.pos-total-sub {
+font-size: 12px !important;
+color: var(--muted);
+margin-bottom: 4px !important;
+padding-top: 0 !important;
+}
+.pos-total-discount { color: var(--red) !important; }
+
 .pos-cart-footer {
 padding: 14px 18px;
 border-top: 1px solid var(--border);
+/* The footer grew taller once the Senior/PWD discount toggle, subtotal
+   breakdown, and walk-in verification checkbox were added on top of the
+   original pickup-note + total + button. The cart panel has a fixed
+   max-height and clips overflow, so on shorter windows the bottom of this
+   footer (including the Confirm Order button) was getting cut off/hidden.
+   Let the footer scroll internally instead of being clipped. */
+max-height: 60vh;
+overflow-y: auto;
+flex-shrink: 0;
 }
 
 .pos-total {

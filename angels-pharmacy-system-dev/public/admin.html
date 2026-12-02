@@ -230,16 +230,22 @@
                                 <div class="pos-empty">No items added yet.<br>Click a product to add it.</div>
                             </div>
                             <div class="pos-cart-footer">
-                                <div class="pickup-note" style="margin-bottom:12px;">In-store pick-up only — no delivery. Payment is taken at the counter.</div>
-                                <label class="settings-toggle" style="margin-bottom:12px;" id="pos-senior-wrap">
+                                <div class="pickup-note" style="margin-bottom:10px;">In-store pick-up only — no delivery. Payment is taken at the counter.</div>
+                                <!-- Discount shrunk to a single compact checkbox row (not a boxed
+                                     card with a sub-description) — the old version took up so much
+                                     vertical space in the footer that it pushed the item list up
+                                     and made it look like items were hidden/covered. Subtotal and
+                                     discount are now thin lines right above Total, not a separate
+                                     block. -->
+                                <label class="pos-senior-compact" id="pos-senior-wrap" title="Only after verifying ID face-to-face. VAT-exempt + discount applied below.">
                                     <input id="pos-senior-discount" type="checkbox" onchange="renderPosCart()" />
-                                    <span><strong>Senior Citizen / PWD discount</strong><small>Only after verifying ID face-to-face. VAT-exempt + discount applied to the total.</small></span>
+                                    <span>Senior Citizen / PWD discount</span>
                                 </label>
-                                <div class="pos-total" id="pos-subtotal-row" style="display:none;font-size:13px;color:var(--muted);padding-top:0;">
+                                <div class="pos-total pos-total-sub" id="pos-subtotal-row" style="display:none;">
                                     <span>Subtotal (incl. VAT)</span>
                                     <span id="pos-subtotal">₱0.00</span>
                                 </div>
-                                <div class="pos-total" id="pos-discount-row" style="display:none;font-size:13px;color:var(--red);padding-top:0;">
+                                <div class="pos-total pos-total-sub pos-total-discount" id="pos-discount-row" style="display:none;">
                                     <span>Senior/PWD discount</span>
                                     <span id="pos-discount">−₱0.00</span>
                                 </div>
@@ -251,15 +257,13 @@
                                      registered customer's identity is already tied to their account,
                                      so this step is for walk-ins specifically — checkout used to go
                                      straight through with no verification step at all. -->
-                                <label class="settings-toggle" id="pos-walkin-verify-wrap" hidden
-                                    style="margin-bottom:12px;background:var(--off-white);border:1.5px solid var(--border-strong);">
+                                <label class="pos-senior-compact" id="pos-walkin-verify-wrap" hidden title="I checked this walk-in customer's valid ID in person before this sale.">
                                     <input id="pos-walkin-verify" type="checkbox" onchange="document.getElementById('pos-process-btn').disabled = !this.checked;" />
-                                    <span><strong>Verified face-to-face</strong><small>I checked this walk-in customer's valid ID in person before this sale.</small></span>
+                                    <span>Verified face-to-face</span>
                                 </label>
                                 <button class="pos-process-btn" id="pos-process-btn" onclick="processSale()">Confirm Order</button>
                                 <button class="btn-ghost" style="width:100%;margin-top:8px;font-size:12px;"
-                                    onclick="clearPosCart()">Clear Cart</button>
-                            </div>
+                                    onclick="clearPosCart()">Clear Cart</button></div>
                         </div>
                     </div>
                 </div>

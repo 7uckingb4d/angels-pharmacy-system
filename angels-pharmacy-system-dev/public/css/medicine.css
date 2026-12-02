@@ -71,6 +71,10 @@
   display: none; position: fixed; inset: 0; z-index: 999;
   background: rgba(26,5,8,0.5); backdrop-filter: blur(4px);
   align-items: center; justify-content: center; padding: 20px;
+  /* Same overflow fix as the main login/signup modal: without this, a
+     taller modal (e.g. error message pushing its height up) had no way
+     to scroll and just overflowed past the top/bottom of the screen. */
+  overflow-y: auto;
 }
 
 .login-prompt-overlay.open { display: flex; }
@@ -80,6 +84,8 @@
   width: 100%; max-width: 400px;
   box-shadow: 0 24px 80px rgba(192,21,42,0.22);
   text-align: center; animation: popIn .25s ease;
+  /* Paired with the overlay's overflow-y: auto — a safe gap top/bottom. */
+  margin: 20px auto;
 }
 
 @keyframes popIn {
